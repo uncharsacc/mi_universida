@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SACC & VISION - Menú</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <style>
+        .card-menu { transition: all 0.3s ease; cursor: pointer; border: none; min-height: 300px; }
+        .card-menu:hover { transform: translateY(-10px); box-shadow: 0 10px 20px rgba(0,0,0,0.1) !important; }
+        .icon-box { width: 70px; height: 70px; display: flex; align-items: center; justify-content: center; border-radius: 50%; margin: 0 auto 20px; }
+    </style>
+</head>
+<body class="bg-light">
+
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark shadow-sm">
+        <div class="container">
+            <a class="navbar-brand fw-bold" href="#">SACC & VISION</a>
+            <div class="navbar-text text-white">
+                Bienvenido, <span class="fw-bold text-info">{{ nombre }}</span> | 
+                <a href="{% url 'login' %}" class="btn btn-sm btn-outline-danger ms-2">Salir</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container py-5">
+        <div class="text-center mb-5">
+            <h1 class="fw-bold">Gestión Universitaria</h1>
+            <p class="text-muted">¿Qué deseas hacer hoy?</p>
+        </div>
+
+        <div class="row g-4 justify-content-center">
+            <div class="col-md-4">
+                <div class="card h-100 shadow-sm card-menu text-center p-4" data-bs-toggle="modal" data-bs-target="#modalAsistente">
+                    <div class="icon-box bg-success text-white">
+                        <i class="bi bi-magic fs-2"></i>
+                    </div>
+                    <h4 class="fw-bold">Asistente Inteligente</h4>
+                    <p class="text-muted small">Deja que el sistema te sugiera el mejor horario según tus necesidades.</p>
+                    <button class="btn btn-success w-100 mt-auto">Iniciar Asistente</button>
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <a href="{% url 'home' %}" class="text-decoration-none text-dark h-100">
+                    <div class="card h-100 shadow-sm card-menu text-center p-4">
+                        <div class="icon-box bg-light-primary">
+                            <i class="bi bi-calendar3 fs-1"></i>
+                        </div>
+                        <h4 class="fw-bold">Tablero Manual</h4>
+                        <button class="btn btn-primary w-100 mt-auto">Ir al Horario</button>
+                    </div>
+                </a>
+            </div>
+
+            {% if es_admin %}
+            <div class="col-md-4">
+                <div class="card h-100 shadow-sm card-menu text-center p-4 border-info" data-bs-toggle="modal" data-bs-target="#modalAdmin">
+                    <div class="icon-box bg-info text-white">
+                        <i class="bi bi-person-badge fs-2"></i>
+                    </div>
+                    <h4 class="fw-bold">Gestión de Profesores</h4>
+                    <p class="text-muted small">Visualiza y supervisa la carga horaria de todos los docentes.</p>
+                    <button class="btn btn-info text-white w-100 mt-auto">Ver Profesores</button>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="modal fade" id="modalAsistente" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header bg-success text-white">
+                    <h5 class="modal-title fw-bold">Constructor de Horario</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <form method="POST" action="{% url 'asistente_rapido' %}">
+                    {% csrf_token %}
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Nombre de la Asignatura</label>
+                            <input type="text" name="nombre_curso" class="form-control" required placeholder="Ej: Álgebra Lineal">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Cantidad de Bloques</label>
+                            <select name="cant_bloques" class="form-select">
+                                <option value="1">1 Bloque</option>
+                                <option value="2">2 Bloques</option>
+                                <option value="3">3 Bloques</option>
+                            </select>
+                        </div>
+                        <div class="form-check form-switch mb-3">
+                            <input class="form-check-input" type="checkbox" name="check_lab" id="checkLab">
+                            <label class="form-check-label fw-bold" for="checkLab">¿Requiere Laboratorio?</label>
+                        </div>
+                        <div class="alert alert-info small">
+                            <i class="bi bi-info-circle"></i> El sistema buscará salas disponibles y te asignará automáticamente el mejor bloque.
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="submit" class="btn btn-success w-100">Ocupar Horario Sugerido</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="modalAdmin" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header bg-info text-white">
+                    <h5 class="modal-title fw-bold">Horarios por Profesor</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <label class="form-label fw-bold">Selecciona un Docente</label>
+                    <select class="form-select mb-3" id="selectProfe">
+                        {% for p in profesores %}
+                            <option value="{{ p.id_usuario }}">{{ p.nombre_completo }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-info text-white w-100" onclick="irAHorarioProfe()">Ver Horario Seleccionado</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function irAHorarioProfe() {
+            const id = document.getElementById('selectProfe').value;
+            if (id) {
+                // Mañana podemos crear esta ruta: /horario/profesor/1/
+                window.location.href = "/horario/profesor/" + id + "/";
+            }
+        }
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

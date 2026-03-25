@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SACC & VISION - Horario</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <style>
+        .celda-reserva { min-height: 95px; vertical-align: middle !important; padding: 8px !important; }
+        .btn-reserva { font-size: 0.75rem; border-style: dashed; }
+        /* Oculta botón si ya hay una reserva en esa celda */
+        .celda-reserva div.reserva-existente + button { display: none !important; }
+        /* Bloqueo visual: si ya tienes clase ese día, no mostrar más botones de reserva */
+        td:has(.mi-clase) .btn-reserva { display: none !important; }
+        
+        .sala-card { cursor: pointer; transition: all 0.2s; border: 2px solid transparent; }
+        .sala-card:hover { border-color: #0d6efd; transform: translateY(-2px); }
+        .sala-card.seleccionada { border-color: #0d6efd; background-color: #e7f1ff; }
+        .grid-salas { max-height: 300px; overflow-y: auto; overflow-x: hidden; }
+        
+        /* Estilo para el encabezado del horario */
+        .header-horario { background: white; border-radius: 10px; padding: 15px; margin-bottom: 20px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+    </style>
+</head>
+<body class="bg-light">
+
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark shadow-sm">
+        <div class="container">
+            <a class="navbar-brand fw-bold d-flex align-items-center" href="{% url 'menu_principal' %}">
+                <i class="bi bi-arrow-left-circle me-2"></i> SACC & VISION
+            </a>
+            <div class="navbar-text text-white d-flex align-items-center">
+                <span class="me-3 d-none d-md-inline">Sesión: <strong>{{ nombre }}</strong></span>
+                <a href="{% url 'menu_principal' %}" class="btn btn-sm btn-outline-info me-2">
+                    <i class="bi bi-house-door"></i> Menú
+                </a>
+                <a href="{% url 'login' %}" class="btn btn-sm btn-outline-danger">Salir</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container-fluid mt-4 px-4">
+        
+        <div class="header-horario d-flex justify-content-between align-items-center">
+            <h3 class="fw-bold mb-0 text-dark">
+                {% if es_vista_admin %}
+                    <i class="bi bi-person-badge text-primary"></i> {{ nombre }}
+                {% else %}
+                    <i class="bi bi-calendar3 text-primary"></i> Mi Horario Semanal
+                {% endif %}
+            </h3>
+            <span class="badge bg-secondary">Vista Activa</span>
+        </div>
+
+        <div class="card shadow-sm border-0">
+            <div class="table-responsive">
+                <table class="table table-bordered align-middle mb-0 bg-white text-center">
+                    <thead class="table-dark">
+                        <tr>
+                            <th style="width: 140px;">Bloque</th>
+                            <th>Lunes</th>
+                            <th>Martes</th>
+                            <th>Miércoles</th>
+                            <th>Jueves</th>
+                            <th>Viernes</th>
+                            <th>Sábado</th>
+                            <th>Domingo</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for bloque in bloques %}
+                        <tr>
+                            <td class="fw-bold bg-light small">
+                                {{ bloque.hora_inicio|time:"H:i" }} - {{ bloque.hora_fin|time:"H:i" }}
+                            </td>
+                            <td class="celda-reserva">{% include "salas_app/boton.html" with dia="Lunes" %}</td>
+                            <td class="celda-reserva">{% include "salas_app/boton.html" with dia="Martes" %}</td>
+                            <td class="celda-reserva">{% include "salas_app/boton.html" with dia="Miércoles" %}</td>
+                            <td class="celda-reserva">{% include "salas_app/boton.html" with dia="Jueves" %}</td>
+                            <td class="celda-reserva">{% include "salas_app/boton.html" with dia="Viernes" %}</td>
+                            <td class="celda-reserva">{% include "salas_app/boton.html" with dia="Sábado" %}</td>
+                            <td class="celda-reserva">{% include "salas_app/boton.html" with dia="Domingo" %}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="modalReserva" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content shadow-lg border-0">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title fw-bold">Nueva Reserva Manual</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <form method="POST" action="{% url 'crear_reserva' %}">
+                    {% csrf_token %}
+                    <div class="modal-body">
+                        <div class="alert alert-primary py-2 text-center mb-3">
+                            <span id="infoReserva" class="fw-bold"></span>
+                        </div>
+                        
+                        <input type="hidden" id="bloque_id" name="bloque_id">
+                        <input type="hidden" id="dia_nombre" name="dia_nombre">
+                        <input type="hidden" id="sala_seleccionada_id" name="sala_id" required>
+                        
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold text-muted">SEDE</label>
+                                <select id="filtroCasa" class="form-select" onchange="actualizarFiltros()">
+                                    <option value="">Selecciona Sede...</option>
+                                    {% for casa in casas %}
+                                        <option value="{{ casa.id_sede }}">{{ casa.nombre_sede }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold text-muted">EDIFICIO</label>
+                                <select id="filtroEdificio" class="form-select" onchange="actualizarFiltros()">
+                                    <option value="">Todos los edificios</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <label class="form-label small fw-bold text-muted text-uppercase">Selecciona Sala</label>
+                        <div class="grid-salas border rounded p-3 bg-light mb-3">
+                            <div class="row g-2" id="contenedorSalas">
+                                {% for sala in salas %}
+                                <div class="col-md-4 item-sala" 
+                                     data-casa="{{ sala.id_edificio.id_sede_id }}" 
+                                     data-edificio="{{ sala.id_edificio_id }}">
+                                    <div class="card h-100 sala-card text-center p-2 shadow-sm" onclick="seleccionarSala(this, '{{ sala.id_sala }}')">
+                                        <div class="fw-bold text-primary">{{ sala.nombre_sala }}</div>
+                                        <div class="extra-small text-dark fw-bold" style="font-size: 0.7rem;">{{ sala.tipo_sala }}</div>
+                                        <div class="small text-muted">Cap: {{ sala.capacidad }}</div>
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        
+                        <div class="mb-2">
+                            <label class="form-label small fw-bold text-muted">NOMBRE DE ASIGNATURA</label>
+                            <input type="text" name="nombre_curso" class="form-control" placeholder="Ej: Cálculo I" required>
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-light">
+                        <button type="submit" class="btn btn-primary w-100 py-2 fw-bold" id="btnConfirmar" disabled>Confirmar Reserva</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const edificiosData = {{ edificios_json|safe }};
+
+        function actualizarFiltros() {
+            const sedeId = document.getElementById('filtroCasa').value;
+            const edificioSelect = document.getElementById('filtroEdificio');
+            const edificioId = edificioSelect.value;
+            const salas = document.querySelectorAll('.item-sala');
+            
+            edificioSelect.innerHTML = '<option value="">Todos los edificios</option>';
+            if (sedeId && edificiosData[sedeId]) {
+                edificiosData[sedeId].forEach(ed => {
+                    edificioSelect.innerHTML += `<option value="${ed.id_edificio}">${ed.nombre_edificio}</option>`;
+                });
+            }
+
+            salas.forEach(div => {
+                const sSede = String(div.getAttribute('data-casa'));
+                const sEdif = String(div.getAttribute('data-edificio'));
+                let visible = true;
+                if (sedeId && sSede !== String(sedeId)) visible = false;
+                if (edificioId && sEdif !== String(edificioId)) visible = false;
+                div.style.display = visible ? 'block' : 'none';
+            });
+        }
+
+        function seleccionarSala(card, id) {
+            const inputSala = document.getElementById('sala_seleccionada_id');
+            const btnConfirmar = document.getElementById('btnConfirmar');
+
+            // Lógica de deselección
+            if (card.classList.contains('seleccionada')) {
+                // Si ya estaba seleccionada, la limpiamos
+                card.classList.remove('seleccionada');
+                inputSala.value = "";
+                btnConfirmar.disabled = true;
+            } else {
+                // Si es una nueva, limpiamos las otras y seleccionamos esta
+                document.querySelectorAll('.sala-card').forEach(c => c.classList.remove('seleccionada'));
+                card.classList.add('seleccionada');
+                inputSala.value = id;
+                btnConfirmar.disabled = false;
+            }
+        }
+
+        function prepararReserva(bloqueId, dia, hora) {
+            document.getElementById('bloque_id').value = bloqueId;
+            document.getElementById('dia_nombre').value = dia;
+            document.getElementById('infoReserva').innerText = dia + " - " + hora;
+            // Resetear seleccion previa
+            document.getElementById('sala_seleccionada_id').value = "";
+            document.getElementById('btnConfirmar').disabled = true;
+            document.querySelectorAll('.sala-card').forEach(c => c.classList.remove('seleccionada'));
+        }
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+{% for res in reservas %}
+    {% if res.id_bloque_id == bloque.id_bloque and res.dia_semana == dia %}
+        
+        {% if res.nombre_profesor == nombre %}
+            <div class="p-2 mb-1 shadow-sm rounded bg-primary text-white w-100 text-center reserva-existente mi-clase" 
+                 style="min-height: 95px; position: relative; display: flex; flex-direction: column; justify-content: space-between;">
+                
+                <a href="{% url 'eliminar_reserva' res.id_asignacion %}" 
+                   class="text-white fw-bold" 
+                   style="position: absolute; top: 0px; right: 5px; text-decoration: none; font-size: 1.1rem; opacity: 0.8;"
+                   onclick="return confirm('¿Eliminar tu reserva?')">&times;</a>
+
+                <div class="fw-bold" style="font-size: 0.9rem; line-height: 1.2;">
+                    {{ res.id_sala.nombre_sala }}
+                </div>
+
+                <div style="font-size: 0.65rem; line-height: 1.1; margin-bottom: 2px; opacity: 0.9;">
+                    {{ res.nombre_curso }}<br>
+                    {{ res.id_sala.id_edificio.nombre_edificio }} - Piso {{ res.id_sala.piso }}
+                </div>
+
+                <div class="mt-1 pt-1 border-top border-white border-opacity-25" style="font-size: 0.6rem; line-height: 1.3;">
+                    
+                    <div class="badge bg-white text-primary fw-bold" style="font-size: 0.55rem; padding: 2px 4px;">
+                        {{ res.id_sala.tipo_sala }}
+                    </div>
+                    
+                    <div class="mt-1">
+                        Capacidad: <strong>{{ res.id_sala.capacidad }}</strong>
+                    </div>
+                </div>
+            </div>
+        {% else %}
+            <div class="reserva-existente bloqueador-ajeno" style="display: none;"></div>
+        {% endif %}
+
+    {% endif %}
+{% endfor %}
+
+<button class="btn btn-sm btn-outline-success w-100 btn-reserva py-2 mt-1" 
+        data-bs-toggle="modal" 
+        data-bs-target="#modalReserva" 
+        onclick="prepararReserva('{{ bloque.id_bloque }}', '{{ dia }}', '{{ bloque.hora_inicio|time:'H:i' }}')">
+    + Reservar
+</button>
