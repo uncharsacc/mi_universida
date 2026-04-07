@@ -7,23 +7,80 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
     <style>
-        .celda-reserva { min-height: 95px; vertical-align: middle !important; padding: 8px !important; }
-        .btn-reserva { font-size: 0.75rem; border-style: dashed; }
-        /* Oculta botón si ya hay una reserva en esa celda */
-        .celda-reserva div.reserva-existente + button { display: none !important; }
-        /* Bloqueo visual: si ya tienes clase ese día, no mostrar más botones de reserva */
-        td:has(.mi-clase) .btn-reserva { display: none !important; }
-        
-        .sala-card { cursor: pointer; transition: all 0.2s; border: 2px solid transparent; }
-        .sala-card:hover { border-color: #0d6efd; transform: translateY(-2px); }
-        .sala-card.seleccionada { border-color: #0d6efd; background-color: #e7f1ff; }
-        .grid-salas { max-height: 300px; overflow-y: auto; overflow-x: hidden; }
-        
-        /* Estilo para el encabezado del horario */
-        .header-horario { background: white; border-radius: 10px; padding: 15px; margin-bottom: 20px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+    /* Solo escondemos botones si NO estamos en modo administrador */
+    body:not(.modo-admin) .celda-reserva:has(.ramo-minimizada) .btn-reserva, 
+    body:not(.modo-admin) .celda-reserva:has(.ramo-minimizada) .btn-crear-normal,
+    body:not(.modo-admin) .celda-reserva:has(.ramo-minimizada) button { 
+        display: none !important; 
+    }
+
+
+
+    /* Contenedor de la celda: Para que todo esté centrado */
+    .celda-reserva {
+        vertical-align: middle !important;
+        padding: 8px !important;
+        min-width: 120px;
+    }
+
+    .contenedor-celda-admin { 
+        display: flex; 
+        flex-direction: column; 
+        gap: 4px; 
+        width: 100%;
+        align-items: center;
+    }
+    
+    /* CUADRO DE CLASE (RAMO): Ahora se verá más grande y legible */
+    .ramo-minimizada {
+        font-size: 0.8rem; /* Un poco más grande para leer bien */
+        padding: 10px; 
+        border-radius: 6px; 
+        color: white; 
+        cursor: pointer;
+        transition: all 0.2s; 
+        text-align: center; /* Centrar texto */
+        border-left: 4px solid rgba(0,0,0,0.3);
+        width: 100%; /* Que ocupe todo el ancho disponible */
+        min-height: 60px; /* Que no se vea aplastado */
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        line-height: 1.2;
+    }
+
+    .ramo-minimizada strong {
+        display: block;
+        text-transform: uppercase;
+        font-size: 0.75rem;
+    }
+
+    .ramo-minimizada:hover { 
+        transform: scale(1.03);
+        z-index: 10;
+    }
+
+    /* BOTÓN DISPONIBLE: Para que se vea igual de pro que el ramo */
+    .btn-reserva { 
+        font-size: 0.8rem; 
+        padding: 10px !important;
+        border-radius: 6px !important;
+        width: 100%;
+        font-weight: bold;
+    }
+
+    /* Otros estilos básicos */
+    .header-horario { background: white; border-radius: 10px; padding: 15px; margin-bottom: 20px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+    .table-dark { background-color: #212529 !important; }
+    .sala-card.seleccionada {
+        border-color: #0d6efd !important;
+        background-color: #e7f1ff !important;
+        box-shadow: 0 0 8px rgba(13, 110, 253, 0.4);
+    }
     </style>
 </head>
-<body class="bg-light">
+<body class="bg-light {% if rol|lower == 'administrador' or rol|lower == 'administrativo' %}modo-admin{% endif %}">
 
     <nav class="navbar navbar-expand-lg navbar-dark bg-dark shadow-sm">
         <div class="container">
@@ -31,41 +88,134 @@
                 <i class="bi bi-arrow-left-circle me-2"></i> SACC & VISION
             </a>
             <div class="navbar-text text-white d-flex align-items-center">
-                <span class="me-3 d-none d-md-inline">Sesión: <strong>{{ nombre }}</strong></span>
-                <a href="{% url 'menu_principal' %}" class="btn btn-sm btn-outline-info me-2">
+                <span class="me-3 d-none d-md-inline">Sesión: <strong>{{ nombre }}</strong> ({{ rol }})</span>
+                <a href="{% url 'menu_principal' %}?hoja_id={{ hoja_actual_obj.id }}" class="btn btn-sm btn-outline-info me-2">
                     <i class="bi bi-house-door"></i> Menú
                 </a>
                 <a href="{% url 'login' %}" class="btn btn-sm btn-outline-danger">Salir</a>
             </div>
         </div>
     </nav>
-
+    <div id="contenedor-mensajes" style="position: fixed; top: 20px; right: 20px; z-index: 9999; width: 350px;">
+        {% if messages %}
+            {% for message in messages %}
+                <div class="alert mensaje-django {% if message.tags == 'error' %}alert-danger{% else %}alert-success{% endif %} alert-dismissible fade show shadow-lg border-start border-4" role="alert">
+                    <i class="bi {% if message.tags == 'error' %}bi-exclamation-triangle-fill{% else %}bi-check-circle-fill{% endif %} me-2"></i>
+                    {{ message }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            {% endfor %}
+        {% endif %}
+    </div>
     <div class="container-fluid mt-4 px-4">
         
         <div class="header-horario d-flex justify-content-between align-items-center">
             <h3 class="fw-bold mb-0 text-dark">
-                {% if es_vista_admin %}
+                {% if rol == 'Administrativo' or rol == 'administrador' %}
+                    <i class="bi bi-layers-half text-primary"></i> Planificación Administrativa
+                {% elif es_vista_admin %}
                     <i class="bi bi-person-badge text-primary"></i> {{ nombre }}
                 {% else %}
                     <i class="bi bi-calendar3 text-primary"></i> Mi Horario Semanal
                 {% endif %}
             </h3>
-            <span class="badge bg-secondary">Vista Activa</span>
+
+            <div class="d-flex align-items-center gap-3">
+                {# --- NUEVO: BUSCADOR DE DISPONIBILIDAD PARA EL ADMIN --- #}
+                {% if rol|lower == 'administrativo' or rol|lower == 'administrador' %}
+                    <div class="position-relative">
+                        <select id="buscadorProfeDispo" class="form-select form-select-sm shadow-sm" style="width: 260px; border-color: #0d6efd;" onchange="resaltarDisponibilidad(this.value)">
+                            <option value="">🔍 Ver Disponibilidad de Profe...</option>
+                            {% for p in profesores_all %}
+                                <option value="{{ p.id_usuario }}">{{ p.nombre_completo }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                {% endif %}
+
+                <div class="dropdown">
+                    <button class="btn btn-secondary dropdown-toggle shadow-sm" type="button" id="dropdownHojas" data-bs-toggle="dropdown">
+                        <i class="bi bi-calendar-event me-1"></i> 
+                        
+                        {% if rol|lower == 'administrador' or rol|lower == 'administrativo' %}
+                            Gestión Académica: 
+                        {% else %}
+                            Mi Periodo Actual: 
+                        {% endif %}
+                        
+                        <strong>{{ anio_actual_obj.anio }}</strong>
+                    </button>
+                    
+                    {% if rol|lower == 'administrador' or rol|lower == 'administrativo' %}
+                    <ul class="dropdown-menu dropdown-menu-end shadow">
+                        <li><h6 class="dropdown-header text-uppercase small fw-bold">Cambiar Periodo Global</h6></li>
+                        
+                        {% for anio in lista_anios %}
+                        <li class="px-2 py-1">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <a class="dropdown-item {% if anio.id == anio_actual_obj.id %}active{% endif %}" href="?anio_id={{ anio.id }}">
+                                    <i class="bi bi-folder-fill me-2"></i> {{ anio.anio }}
+                                </a>
+
+                                <a href="{% url 'fijar_anio' %}?anio_id={{ anio.id }}" 
+                                class="btn btn-sm {% if anio.activo %}btn-success{% else %}btn-outline-secondary{% endif %} ms-2"
+                                title="Fijar como periodo actual">
+                                    <i class="bi {% if anio.activo %}bi-pin-fill{% else %}bi-pin-angle{% endif %}"></i>
+                                </a>
+                            </div>
+                        </li>
+                        {% endfor %}
+                        
+                        <li><hr class="dropdown-divider"></li>
+                        
+                        <li>
+                            <a class="dropdown-item text-primary fw-bold" href="#" data-bs-toggle="modal" data-bs-target="#modalNuevoAnio">
+                                <i class="bi bi-plus-circle-fill me-1"></i> Crear Nuevo Periodo
+                            </a>
+                        </li>
+                    </ul>
+                    {% endif %}
+                </div>
+            </div>
         </div>
+
+        {% if rol|lower == 'administrador' or rol|lower == 'administrativo' %}
+        <div class="d-flex align-items-center mb-4 bg-white p-3 rounded shadow-sm border">
+            <div class="me-3 fw-bold text-muted small text-uppercase">Hojas de Trabajo (Niveles/Mallas):</div>
+            
+            <div class="nav nav-pills">
+                {% for semestre in lista_semestres %}
+                    <div class="btn-group me-2 mb-2">
+                        <a href="?anio_id={{ anio_actual_obj.id }}&hoja_id={{ semestre.id }}" 
+                        class="nav-link {% if semestre.id == hoja_actual_obj.id %}active{% endif %} border">
+                        {{ semestre.nombre }}
+                        </a>
+
+                        <form method="POST" action="{% url 'eliminar_hoja' %}" style="display:inline;">
+                            {% csrf_token %}
+                            <input type="hidden" name="nombre_hoja" value="{{ semestre.id }}">
+                            <button type="submit" class="btn btn-outline-danger btn-sm border-start-0 rounded-end">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </form>
+                    </div>
+                {% endfor %}
+
+                <button class="btn btn-sm btn-outline-primary rounded-pill px-3 ms-2" data-bs-toggle="modal" data-bs-target="#modalNuevoSemestre">
+                    <i class="bi bi-plus"></i> Nueva Hoja de Malla
+                </button>
+            </div>
+        </div>
+        {% endif %}
 
         <div class="card shadow-sm border-0">
             <div class="table-responsive">
+
                 <table class="table table-bordered align-middle mb-0 bg-white text-center">
                     <thead class="table-dark">
                         <tr>
                             <th style="width: 140px;">Bloque</th>
-                            <th>Lunes</th>
-                            <th>Martes</th>
-                            <th>Miércoles</th>
-                            <th>Jueves</th>
-                            <th>Viernes</th>
-                            <th>Sábado</th>
-                            <th>Domingo</th>
+                            <th>Lunes</th><th>Martes</th><th>Miércoles</th><th>Jueves</th><th>Viernes</th><th>Sábado</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -74,14 +224,115 @@
                             <td class="fw-bold bg-light small">
                                 {{ bloque.hora_inicio|time:"H:i" }} - {{ bloque.hora_fin|time:"H:i" }}
                             </td>
-                            <td class="celda-reserva">{% include "salas_app/boton.html" with dia="Lunes" %}</td>
-                            <td class="celda-reserva">{% include "salas_app/boton.html" with dia="Martes" %}</td>
-                            <td class="celda-reserva">{% include "salas_app/boton.html" with dia="Miércoles" %}</td>
-                            <td class="celda-reserva">{% include "salas_app/boton.html" with dia="Jueves" %}</td>
-                            <td class="celda-reserva">{% include "salas_app/boton.html" with dia="Viernes" %}</td>
-                            <td class="celda-reserva">{% include "salas_app/boton.html" with dia="Sábado" %}</td>
-                            <td class="celda-reserva">{% include "salas_app/boton.html" with dia="Domingo" %}</td>
-                        </tr>
+
+                            {# COPIA ESTO PARA CADA DÍA CAMBIANDO EL NOMBRE DEL DÍA #}
+                            
+                            <td class="celda-reserva" data-dia="Lunes" data-bloque="{{ bloque.id_bloque }}">
+                                
+                                <div class="contenedor-celda-admin">
+                                    {% for res in reservas %}
+                                        {# Si soy jefe veo todo, si no, solo lo mío #}
+                                        {% if rol == 'administrador' or rol == 'administrativo' or res.nombre_profesor == nombre %}
+                                            {% if res.dia_semana == 'Lunes' and res.id_bloque_id == bloque.id_bloque %}
+                                                <div class="ramo-minimizada mi-clase" style="background-color: {{ res.color_hex }};"
+                                                    onclick="verDetalleReserva('{{ res.id_asignacion }}', '{{ res.nombre_curso }}', '{{ res.nombre_profesor }}', '{{ res.id_sala.nombre_sala }}', '{{ res.id_profesor_asignado_id }}', '{{ res.id_sala.tipo_sala }}', '{{ res.id_sala.capacidad }}')">
+                                                    <strong>{{ res.nombre_curso }}</strong>
+                                                    <small>{{ res.nombre_profesor }}</small>
+                                                </div>
+                                            {% endif %}
+                                        {% endif %}
+                                    {% endfor %}
+                                </div>
+                                {% include "salas_app/boton.html" with dia="Lunes" bloque=bloque %}
+                            </td>
+
+                            <td class="celda-reserva" data-dia="Martes" data-bloque="{{ bloque.id_bloque }}">
+                                
+                                <div class="contenedor-celda-admin">
+                                    {% for res in reservas %}
+                                        {% if rol == 'administrador' or rol == 'administrativo' or res.nombre_profesor == nombre %}
+                                            {% if res.dia_semana == 'Martes' and res.id_bloque_id == bloque.id_bloque %}
+                                                <div class="ramo-minimizada mi-clase" style="background-color: {{ res.color_hex }};"
+                                                    onclick="verDetalleReserva('{{ res.id_asignacion }}', '{{ res.nombre_curso }}', '{{ res.nombre_profesor }}', '{{ res.id_sala.nombre_sala }}', '{{ res.id_profesor_asignado_id }}', '{{ res.id_sala.tipo_sala }}', '{{ res.id_sala.capacidad }}')">
+                                                    <strong>{{ res.nombre_curso }}</strong>
+                                                    <small>{{ res.nombre_profesor }}</small>
+                                                </div>
+                                            {% endif %}
+                                        {% endif %}
+                                    {% endfor %}
+                                </div>
+                                {% include "salas_app/boton.html" with dia="Martes" bloque=bloque %}
+                            </td>
+                            <td class="celda-reserva" data-dia="Miércoles" data-bloque="{{ bloque.id_bloque }}">
+                                
+                                <div class="contenedor-celda-admin">
+                                    {% for res in reservas %}
+                                        {% if rol == 'administrador' or rol == 'administrativo' or res.nombre_profesor == nombre %}
+                                            {% if res.dia_semana == 'Miércoles' and res.id_bloque_id == bloque.id_bloque %}
+                                                <div class="ramo-minimizada mi-clase" style="background-color: {{ res.color_hex }};"
+                                                    onclick="verDetalleReserva('{{ res.id_asignacion }}', '{{ res.nombre_curso }}', '{{ res.nombre_profesor }}', '{{ res.id_sala.nombre_sala }}', '{{ res.id_profesor_asignado_id }}', '{{ res.id_sala.tipo_sala }}', '{{ res.id_sala.capacidad }}')">
+                                                    <strong>{{ res.nombre_curso }}</strong>
+                                                    <small>{{ res.nombre_profesor }}</small>
+                                                </div>
+                                            {% endif %}
+                                        {% endif %}
+                                    {% endfor %}
+                                </div>
+                                {% include "salas_app/boton.html" with dia="Miércoles" bloque=bloque %}
+                            </td>
+                            <td class="celda-reserva" data-dia="Jueves" data-bloque="{{ bloque.id_bloque }}">
+                                
+                                <div class="contenedor-celda-admin">
+                                    {% for res in reservas %}
+                                        {% if rol == 'administrador' or rol == 'administrativo' or res.nombre_profesor == nombre %}
+                                            {% if res.dia_semana == 'Jueves' and res.id_bloque_id == bloque.id_bloque %}
+                                                <div class="ramo-minimizada mi-clase" style="background-color: {{ res.color_hex }};"
+                                                    onclick="verDetalleReserva('{{ res.id_asignacion }}', '{{ res.nombre_curso }}', '{{ res.nombre_profesor }}', '{{ res.id_sala.nombre_sala }}', '{{ res.id_profesor_asignado_id }}', '{{ res.id_sala.tipo_sala }}', '{{ res.id_sala.capacidad }}')">
+                                                    <strong>{{ res.nombre_curso }}</strong>
+                                                    <small>{{ res.nombre_profesor }}</small>
+                                                </div>
+                                            {% endif %}
+                                        {% endif %}
+                                    {% endfor %}
+                                </div>
+                                {% include "salas_app/boton.html" with dia="Jueves" bloque=bloque %}
+                            </td>
+                            <td class="celda-reserva" data-dia="Viernes" data-bloque="{{ bloque.id_bloque }}">
+                                
+                                <div class="contenedor-celda-admin">
+                                    {% for res in reservas %}
+                                        {% if rol == 'administrador' or rol == 'administrativo' or res.nombre_profesor == nombre %}
+                                            {% if res.dia_semana == 'Viernes' and res.id_bloque_id == bloque.id_bloque %}
+                                                <div class="ramo-minimizada mi-clase" style="background-color: {{ res.color_hex }};"
+                                                    onclick="verDetalleReserva('{{ res.id_asignacion }}', '{{ res.nombre_curso }}', '{{ res.nombre_profesor }}', '{{ res.id_sala.nombre_sala }}', '{{ res.id_profesor_asignado_id }}', '{{ res.id_sala.tipo_sala }}', '{{ res.id_sala.capacidad }}')">
+                                                    <strong>{{ res.nombre_curso }}</strong>
+                                                    <small>{{ res.nombre_profesor }}</small>
+                                                </div>
+                                            {% endif %}
+                                        {% endif %}
+                                    {% endfor %}
+                                </div>
+                                {% include "salas_app/boton.html" with dia="Viernes" bloque=bloque %}
+                            </td>
+                            <td class="celda-reserva" data-dia="Sábado" data-bloque="{{ bloque.id_bloque }}">
+                                
+                                <div class="contenedor-celda-admin">
+                                    {% for res in reservas %}
+                                        {% if rol == 'administrador' or rol == 'administrativo' or res.nombre_profesor == nombre %}
+                                            {% if res.dia_semana == 'Sábado' and res.id_bloque_id == bloque.id_bloque %}
+                                                <div class="ramo-minimizada mi-clase" style="background-color: {{ res.color_hex }};"
+                                                    onclick="verDetalleReserva('{{ res.id_asignacion }}', '{{ res.nombre_curso }}', '{{ res.nombre_profesor }}', '{{ res.id_sala.nombre_sala }}', '{{ res.id_profesor_asignado_id }}', '{{ res.id_sala.tipo_sala }}', '{{ res.id_sala.capacidad }}')">
+                                                    <strong>{{ res.nombre_curso }}</strong>
+                                                    <small>{{ res.nombre_profesor }}</small>
+                                                </div>
+                                            {% endif %}
+                                        {% endif %}
+                                    {% endfor %}
+                                </div>
+                                {% include "salas_app/boton.html" with dia="Sábado" bloque=bloque %}
+                            </td>
+
+                            </tr>
                         {% endfor %}
                     </tbody>
                 </table>
@@ -98,23 +349,21 @@
                 </div>
                 <form method="POST" action="{% url 'crear_reserva' %}">
                     {% csrf_token %}
+                    <input type="hidden" name="hoja_id" value="{{ hoja_actual_obj.id }}">
+                    
                     <div class="modal-body">
                         <div class="alert alert-primary py-2 text-center mb-3">
                             <span id="infoReserva" class="fw-bold"></span>
                         </div>
-                        
                         <input type="hidden" id="bloque_id" name="bloque_id">
                         <input type="hidden" id="dia_nombre" name="dia_nombre">
                         <input type="hidden" id="sala_seleccionada_id" name="sala_id" required>
-                        
                         <div class="row mb-3">
                             <div class="col-md-6">
                                 <label class="form-label small fw-bold text-muted">SEDE</label>
                                 <select id="filtroCasa" class="form-select" onchange="actualizarFiltros()">
                                     <option value="">Selecciona Sede...</option>
-                                    {% for casa in casas %}
-                                        <option value="{{ casa.id_sede }}">{{ casa.nombre_sede }}</option>
-                                    {% endfor %}
+                                    {% for casa in casas %}<option value="{{ casa.id_sede }}">{{ casa.nombre_sede }}</option>{% endfor %}
                                 </select>
                             </div>
                             <div class="col-md-6">
@@ -124,14 +373,11 @@
                                 </select>
                             </div>
                         </div>
-
                         <label class="form-label small fw-bold text-muted text-uppercase">Selecciona Sala</label>
                         <div class="grid-salas border rounded p-3 bg-light mb-3">
                             <div class="row g-2" id="contenedorSalas">
                                 {% for sala in salas %}
-                                <div class="col-md-4 item-sala" 
-                                     data-casa="{{ sala.id_edificio.id_sede_id }}" 
-                                     data-edificio="{{ sala.id_edificio_id }}">
+                                <div class="col-md-4 item-sala" data-casa="{{ sala.id_edificio.id_sede_id }}" data-edificio="{{ sala.id_edificio_id }}">
                                     <div class="card h-100 sala-card text-center p-2 shadow-sm" onclick="seleccionarSala(this, '{{ sala.id_sala }}')">
                                         <div class="fw-bold text-primary">{{ sala.nombre_sala }}</div>
                                         <div class="extra-small text-dark fw-bold" style="font-size: 0.7rem;">{{ sala.tipo_sala }}</div>
@@ -141,7 +387,6 @@
                                 {% endfor %}
                             </div>
                         </div>
-                        
                         <div class="mb-2">
                             <label class="form-label small fw-bold text-muted">NOMBRE DE ASIGNATURA</label>
                             <input type="text" name="nombre_curso" class="form-control" placeholder="Ej: Cálculo I" required>
@@ -155,14 +400,214 @@
         </div>
     </div>
 
+    <div class="modal fade" id="modalAdminReserva" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-dark text-white">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-person-plus"></i> Asignación Global</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <form method="POST" action="{% url 'crear_reserva_admin' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="hoja_id" value="{{ hoja_actual_obj.id }}">
+
+                    <div class="modal-body">
+                        <div class="alert alert-dark py-2 text-center mb-3">
+                            <span id="infoReservaAdmin" class="fw-bold"></span>
+                        </div>
+                        <input type="hidden" id="admin_bloque_id" name="bloque_id">
+                        <input type="hidden" id="admin_dia_nombre" name="dia_nombre">
+                        <input type="hidden" id="admin_sala_id" name="sala_id" required>
+                        <input type="hidden" name="nombre_hoja" value="{{ hoja_actual }}">
+
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold">1. BUSCAR PROFESOR</label>
+                                <select name="id_profesor" class="form-select" required>
+                                    <option value="">Selecciona Docente...</option>
+                                    {% for p in profesores_all %}
+                                        <option value="{{ p.id_usuario }}">{{ p.nombre_completo }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold">2. NOMBRE DEL RAMO</label>
+                                <input type="text" name="nombre_curso" class="form-control" placeholder="Ej: Redes II" required>
+                            </div>
+                            <div class="col-md-12">
+                                <label class="form-label small fw-bold">3. ELEGIR SALA (Usa filtros arriba)</label>
+                                <div class="grid-salas border rounded p-2 bg-light">
+                                    <div class="row g-2" id="contenedorSalasAdmin">
+                                        {% for sala in salas %}
+                                        <div class="col-md-3 item-sala-admin" data-casa="{{ sala.id_edificio.id_sede_id }}" data-edificio="{{ sala.id_edificio_id }}">
+                                            <div class="card h-100 sala-card text-center p-2" onclick="seleccionarSalaAdmin(this, '{{ sala.id_sala }}')">
+                                                <div class="fw-bold small">{{ sala.nombre_sala }}</div>
+                                                <div class="extra-small opacity-75" style="font-size: 0.6rem;">{{ sala.tipo_sala }}</div>
+                                            </div>
+                                        </div>
+                                        {% endfor %}
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold">4. COLOR DISTINTIVO</label>
+                                <input type="color" name="color_curso" class="form-control form-control-color w-100" value="#0d6efd">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="submit" class="btn btn-dark w-100 fw-bold" id="btnConfirmarAdmin" disabled>Crear Asignación Global</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="modalNuevoSemestre" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title fw-bold">Nuevo Semestre</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <form method="POST" action="{% url 'crear_semestre' %}">
+                    {% csrf_token %}
+                    <div class="modal-body">
+                        <input type="hidden" name="anio_id_para_semestre" value="{{ anio_actual_obj.id }}">
+                        <p>Creando semestre para el año: <strong>{{ anio_actual_obj.anio }}</strong></p>
+                        <input type="text" name="nombre_semestre_nuevo" class="form-control" placeholder="Ej: 1° Semestre" required>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="submit" class="btn btn-primary w-100">Guardar Semestre</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="modalNuevoAnio" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-dark text-white">
+                    <h5 class="modal-title fw-bold">Nuevo Año Académico</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <form method="POST" action="{% url 'crear_anio' %}">
+                    {% csrf_token %}
+                    <div class="modal-body">
+                        <label class="form-label fw-bold">Nombre del Periodo Académico:</label>
+                        <input type="text" name="nuevo_anio" class="form-control" placeholder="Ej: 2026 - 1er Semestre" required>
+                        <small class="text-muted">
+                            Esto creará automáticamente las hojas internas para este periodo.
+                        </small>
+                    </div>
+                                        <div class="modal-footer">
+                        <button type="submit" class="btn btn-dark w-100">Crear Carpeta Anual</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        
+
+    </div>
+    <div class="modal fade" id="modalDetalleReserva" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-info text-white">
+                    <h5 class="modal-title fw-bold">
+                        <i class="bi bi-info-circle"></i> Detalle de la Clase
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <form id="formEditar" method="POST" action="">
+                    {% csrf_token %}
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold text-muted text-uppercase">Asignatura</label>
+                            <input type="text" id="edit_curso" name="nombre_curso" class="form-control fw-bold" 
+                                {% if rol|lower != 'administrador' %}readonly{% endif %}>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold text-muted text-uppercase">Profesor</label>
+                            {% if rol|lower == 'administrador' %}
+                                <select id="edit_profesor_select" name="id_profesor" class="form-select">
+                                    {% for p in profesores_all %}
+                                        <option value="{{ p.id_usuario }}">{{ p.nombre_completo }}</option>
+                                    {% endfor %}
+                                </select>
+                            {% else %}
+                                <input type="text" id="edit_profe_nombre" class="form-control" readonly>
+                            {% endif %}
+                        </div>
+
+                        <div class="row g-2">
+                            <div class="col-6">
+                                <label class="form-label small fw-bold text-muted text-uppercase">Sala</label>
+                                <div class="p-2 border rounded bg-light" id="edit_info_sala"></div>
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label small fw-bold text-muted text-uppercase">Tipo</label>
+                                <div class="p-2 border rounded bg-light" id="edit_tipo_sala"></div>
+                            </div>
+                            <div class="col-12 mt-2">
+                                <label class="form-label small fw-bold text-muted text-uppercase">Capacidad</label>
+                                <div class="p-2 border rounded bg-light">
+                                    <i class="bi bi-people me-2"></i><span id="edit_capacidad"></span> personas
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="modal-footer bg-light">
+                        {% if rol|lower == 'administrador' %}
+                            <button type="button" class="btn btn-danger btn-sm" onclick="confirmarEliminarDesdeModal()">Eliminar</button>
+                            <button type="submit" class="btn btn-success btn-sm fw-bold">Guardar Cambios</button>
+                        {% else %}
+                            <button type="button" class="btn btn-secondary w-100" data-bs-dismiss="modal">Cerrar</button>
+                        {% endif %}
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
     <script>
         const edificiosData = {{ edificios_json|safe }};
+
+        function abrirModalAdmin(bloqueId, dia, hora) {
+            document.getElementById('admin_bloque_id').value = bloqueId;
+            document.getElementById('admin_dia_nombre').value = dia;
+            document.getElementById('infoReservaAdmin').innerText = "ASIGNANDO: " + dia + " - " + hora;
+            const modal = new bootstrap.Modal(document.getElementById('modalAdminReserva'));
+            modal.show();
+        }
+
+        function seleccionarSalaAdmin(card, id) {
+            // 1. Guardamos el ID de la sala en el campo oculto para el servidor
+            const inputSala = document.getElementById('admin_sala_id');
+            if (inputSala) {
+                inputSala.value = id;
+            }
+
+            // 2. Quitamos el color azul ('seleccionada') de todas las otras salas en el modal
+            // Usamos el ID del contenedor para no afectar al otro modal
+            const todasLasSalas = document.querySelectorAll('#contenedorSalasAdmin .sala-card');
+            todasLasSalas.forEach(c => c.classList.remove('seleccionada'));
+
+            // 3. Le ponemos el color azul a la sala que acabas de tocar
+            card.classList.add('seleccionada');
+
+            // 4. Encendemos el botón negro de "Crear Asignación Global"
+            const btnConfirmar = document.getElementById('btnConfirmarAdmin');
+            if (btnConfirmar) {
+                btnConfirmar.disabled = false;
+            }
+        }
 
         function actualizarFiltros() {
             const sedeId = document.getElementById('filtroCasa').value;
             const edificioSelect = document.getElementById('filtroEdificio');
-            const edificioId = edificioSelect.value;
-            const salas = document.querySelectorAll('.item-sala');
+            const salas = document.querySelectorAll('.item-sala, .item-sala-admin');
             
             edificioSelect.innerHTML = '<option value="">Todos los edificios</option>';
             if (sedeId && edificiosData[sedeId]) {
@@ -174,9 +619,10 @@
             salas.forEach(div => {
                 const sSede = String(div.getAttribute('data-casa'));
                 const sEdif = String(div.getAttribute('data-edificio'));
+                const edifId = edificioSelect.value;
                 let visible = true;
                 if (sedeId && sSede !== String(sedeId)) visible = false;
-                if (edificioId && sEdif !== String(edificioId)) visible = false;
+                if (edifId && sEdif !== String(edifId)) visible = false;
                 div.style.display = visible ? 'block' : 'none';
             });
         }
@@ -184,16 +630,12 @@
         function seleccionarSala(card, id) {
             const inputSala = document.getElementById('sala_seleccionada_id');
             const btnConfirmar = document.getElementById('btnConfirmar');
-
-            // Lógica de deselección
             if (card.classList.contains('seleccionada')) {
-                // Si ya estaba seleccionada, la limpiamos
                 card.classList.remove('seleccionada');
                 inputSala.value = "";
                 btnConfirmar.disabled = true;
             } else {
-                // Si es una nueva, limpiamos las otras y seleccionamos esta
-                document.querySelectorAll('.sala-card').forEach(c => c.classList.remove('seleccionada'));
+                document.querySelectorAll('.item-sala .sala-card').forEach(c => c.classList.remove('seleccionada'));
                 card.classList.add('seleccionada');
                 inputSala.value = id;
                 btnConfirmar.disabled = false;
@@ -204,11 +646,133 @@
             document.getElementById('bloque_id').value = bloqueId;
             document.getElementById('dia_nombre').value = dia;
             document.getElementById('infoReserva').innerText = dia + " - " + hora;
-            // Resetear seleccion previa
             document.getElementById('sala_seleccionada_id').value = "";
             document.getElementById('btnConfirmar').disabled = true;
-            document.querySelectorAll('.sala-card').forEach(c => c.classList.remove('seleccionada'));
+            document.querySelectorAll('.item-sala .sala-card').forEach(c => c.classList.remove('seleccionada'));
         }
+        let reservaSeleccionadaId = null;
+
+       function verDetalleReserva(id, curso, profeNombre, sala, profeId, tipo, capacidad) {
+            reservaSeleccionadaId = id; 
+            
+            // Rellenamos la info básica
+            document.getElementById('edit_curso').value = curso;
+            document.getElementById('edit_info_sala').innerText = sala;
+            
+            // Rellenamos la info nueva que pediste
+            document.getElementById('edit_tipo_sala').innerText = tipo;
+            document.getElementById('edit_capacidad').innerText = capacidad;
+
+            // Si el usuario es Profe, llenamos el campo de texto del nombre
+            const campoNombreProfe = document.getElementById('edit_profe_nombre');
+            if (campoNombreProfe) {
+                campoNombreProfe.value = profeNombre;
+            }
+
+            // Si el usuario es Admin Jefe, seleccionamos su opción en el select
+            const selectProfe = document.getElementById('edit_profesor_select');
+            if (selectProfe) {
+                selectProfe.value = profeId;
+                document.getElementById('formEditar').action = "/editar-reserva/" + id + "/";
+            }
+
+            new bootstrap.Modal(document.getElementById('modalDetalleReserva')).show();
+        }
+
+        function confirmarEliminarDesdeModal() {
+            if(reservaSeleccionadaId) {
+                if(confirm("¿Seguro que quieres eliminar este ramo definitivamente?")) {
+                    // Te manda a la URL de eliminar con el ID correcto
+                    window.location.href = "/eliminar/" + reservaSeleccionadaId + "/";
+                }
+            }
+        }
+        function alternarDisponibilidad(boton, dia, bloqueId, anioId) {
+            // Si por alguna razón el anioId no llega por parámetro, lo buscamos de la variable global
+            const idFinalAnio = anioId || '{{ anio_actual_obj.id }}';
+
+            const formData = new FormData();
+            formData.append('dia', dia);
+            formData.append('bloque_id', bloqueId);
+            formData.append('anio_id', idFinalAnio); // <--- AQUÍ ESTÁ LA LLAVE
+
+            fetch("{% url 'guardar_disponibilidad' %}", {
+                method: 'POST',
+                body: formData,
+                headers: {
+                    'X-CSRFToken': '{{ csrf_token }}'
+                }
+            })
+            .then(response => response.json())
+            .then(data => {
+                if(data.status === 'ok') {
+                    if(data.accion === 'creado') {
+                        boton.classList.replace('btn-outline-warning', 'btn-success');
+                        boton.innerHTML = '<i class="bi bi-check-circle-fill"></i> Seleccionado';
+                    } else {
+                        boton.classList.replace('btn-success', 'btn-outline-warning');
+                        boton.innerHTML = '<i class="bi bi-check-circle"></i> Disponible';
+                    }
+                } else {
+                    console.error("Error del servidor:", data.message);
+                    alert("No se pudo guardar: " + data.message);
+                }
+            })
+            .catch(error => {
+                console.error("Error en la red:", error);
+            });
+        }
+        function resaltarDisponibilidad(profesorId) {
+            // 1. Limpiar colores
+            document.querySelectorAll('.celda-reserva').forEach(celda => {
+                celda.style.backgroundColor = ""; 
+                celda.style.opacity = "1";
+                celda.style.border = "1px solid #dee2e6";
+            });
+
+            if (!profesorId) return;
+
+            // 2. CAPTURAMOS EL ID DEL AÑO REAL (el que está en la URL o en el objeto Django)
+            // Usamos el ID del objeto que mandamos desde el home
+            const anioIdActual = '{{ anio_actual_obj.id }}'; 
+
+            console.log("Buscando disponibilidad Profe:", profesorId, "en el Año ID:", anioIdActual);
+
+            // 3. Consultamos con el ID dinámico
+            fetch(`/obtener-disponibilidad-profe/${profesorId}/?anio_id=${anioIdActual}`)
+                .then(response => response.json())
+                .then(data => {
+                    console.log("Servidor respondió con:", data.disponibles);
+                    
+                    document.querySelectorAll('.celda-reserva').forEach(celda => celda.style.opacity = "0.3");
+
+                    data.disponibles.forEach(dispo => {
+                        // Selector corregido: ojo con el espacio en "Miércoles"
+                        let selector = `.celda-reserva[data-dia="${dispo.dia}"][data-bloque="${dispo.bloque_id}"]`;
+                        let celda = document.querySelector(selector);
+                        
+                        if (celda) {
+                            celda.style.backgroundColor = "rgba(40, 167, 69, 0.4)"; 
+                            celda.style.opacity = "1"; 
+                            celda.style.border = "2px solid #28a745";
+                        }
+                    });
+                });
+        }
+        document.addEventListener('DOMContentLoaded', function() {
+            // Solo buscamos las alertas que tengan nuestra clase especial
+            setTimeout(function() {
+                var djangoAlerts = document.querySelectorAll('.alert.mensaje-django');
+                djangoAlerts.forEach(function(alert) {
+                    // Usamos una transición manual para no entrar en conflicto con Bootstrap
+                    alert.style.transition = "opacity 0.5s ease";
+                    alert.style.opacity = "0";
+                    setTimeout(function() {
+                        alert.remove();
+                    }, 500);
+                });
+            }, 4000); 
+        });
     </script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 </body>
