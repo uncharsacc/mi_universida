@@ -1,0 +1,565 @@
+/**
+ * Generador Rápido - JavaScript Module
+ * Lógica completa para el generador masivo de horarios
+ */
+
+// ============================================
+// ESTADO GLOBAL
+// ============================================
+let estado = {
+    mallaId: null,
+    nivel: null,
+    anioId: null,
+    asignaturas: [],
+    hayCambios: false
+};
+
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => document.querySelectorAll(sel);
+
+// ============================================
+// INICIALIZACIÓN
+// ============================================
+export function init(config) {
+    // URLs from Django
+    window.urls = config.urls || {};
+
+    // Bind eventos estáticos
+    bindStaticEvents();
+
+    // Inicializar niveles (1-10) - se habilitan al seleccionar malla
+    // No hay endpoint dedicado, asumimos 1-10
+}
+
+function bindStaticEvents() {
+    $('#select-malla').addEventListener('change', onMallaChange);
+    $('#select-nivel').addEventListener('change', onNivelChange);
+    $('#select-anio').addEventListener('change', onAnioChange);
+    $('#btn-cargar').addEventListener('click', onCargarClick);
+    $('#btn-generar').addEventListener('click', onGenerarClick);
+}
+
+// ============================================
+// EVENTOS SELECTORES
+// ============================================
+async function onMallaChange() {
+    estado.mallaId = this.value ? parseInt(this.value) : null;
+    const nivelSelect = $('#select-nivel');
+
+    if (!estado.mallaId) {
+        nivelSelect.disabled = true;
+        nivelSelect.innerHTML = '<option value="">-- Primero seleccione malla --</option>';
+        $('#btn-cargar').disabled = true;
+        return;
+    }
+
+    // Niveles 1 a 10 (semestres típicos)
+    nivelSelect.innerHTML = '<option value="">-- Seleccionar semestre/nivel --</option>';
+    for (let i = 1; i <= 10; i++) {
+        const opt = document.createElement('option');
+        opt.value = i;
+        opt.textContent = `${i}° Semestre (Nivel ${i})`;
+        nivelSelect.appendChild(opt);
+    }
+    nivelSelect.disabled = false;
+    actualizarBotonCargar();
+}
+
+function onNivelChange() {
+    estado.nivel = this.value ? parseInt(this.value) : null;
+    const hojaSelect = $('#select-hoja-semestre');
+    hojaSelect.innerHTML = '<option value="">-- Seleccione nivel --</option>';
+    if (estado.nivel) {
+        const sugerido = (estado.nivel % 2 === 1) ? '1' : '2';
+        const opt = document.createElement('option');
+        opt.value = sugerido;
+        opt.textContent = sugerido === '1' ? '1° Semestre (Auto)' : '2° Semestre (Auto)';
+        hojaSelect.appendChild(opt);
+        hojaSelect.value = sugerido;
+        estado.hojaSemestre = sugerido;
+    }
+    hojaSelect.disabled = true;
+    actualizarBotonCargar();
+}
+
+function onAnioChange() {
+    estado.anioId = this.value ? parseInt(this.value) : null;
+    actualizarBotonCargar();
+}
+
+function actualizarBotonCargar() {
+    $('#btn-cargar').disabled = !(estado.mallaId && estado.nivel && estado.anioId);
+}
+
+// ============================================
+// CARGAR ASIGNATURAS (AJAX)
+// ============================================
+async function onCargarClick() {
+    if (!estado.mallaId || !estado.nivel) return;
+
+    const btn = $('#btn-cargar');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Cargando...';
+
+    try {
+        const url = `/api/asignaturas-malla/?malla_id=${estado.mallaId}&nivel=${estado.nivel}&semestre_id=${estado.anioId || ''}`;
+        const resp = await fetch(url);
+        const data = await resp.json();
+
+        if (data.status !== 'ok') throw new Error(data.message);
+
+        estado.asignaturas = data.asignaturas;
+        renderAsignaturas();
+        $('#seccion-asignaturas').classList.remove('d-none');
+        $('#badge-info').textContent = `${estado.asignaturas.length} asignaturas`;
+        $('#badge-info').className = 'badge bg-primary';
+
+        $('#seccion-asignaturas').scrollIntoView({ behavior: 'smooth' });
+    } catch (e) {
+        showToast('Error al cargar: ' + e.message, 'error');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-list-ul me-1"></i> Cargar Asignaturas';
+    }
+}
+
+// ============================================
+// RENDER LISTA DE ASIGNATURAS
+// ============================================
+function renderAsignaturas() {
+    const container = $('#lista-asignaturas');
+    container.innerHTML = '';
+
+    estado.asignaturas.forEach((asig, idx) => {
+        const card = document.createElement('div');
+        card.className = 'col-12 col-md-6 col-lg-4';
+        card.innerHTML = buildAsignaturaCardHTML(asig, idx);
+        container.appendChild(card);
+    });
+
+    bindAsignaturaEvents();
+    actualizarBotonGenerar();
+}
+
+function buildAsignaturaCardHTML(asig, idx) {
+    const hasMatch = asig.mallas_match?.filter(m => !m.es_actual).length > 0;
+    let matchHTML = '';
+    if (hasMatch) {
+        matchHTML = `
+        <div class="mb-2">
+            <div class="form-check">
+                <input class="form-check-input input-match" type="checkbox" value="1" data-idx="${idx}" id="match-${idx}">
+                <label class="form-check-label fw-small" for="match-${idx}">
+                    <i class="bi bi-diagram-3-fill me-1"></i>Match con otras mallas (${asig.mallas_match.filter(m => !m.es_actual).length} mallas)
+                </label>
+            </div>
+            <div id="match-panel-${idx}" class="match-panel ms-3 mt-1 d-none" style="font-size: 0.8rem;"></div>
+            <div id="match-summary-${idx}" class="match-summary ms-3 mt-1 small text-muted d-none"></div>
+        </div>`;
+    }
+
+    return `
+        <div class="card asignatura-card h-100" data-idx="${idx}" data-asig-id="${asig.id}">
+            <div class="card-header card-header-custom d-flex justify-content-between align-items-center">
+                <div>
+                    <strong class="text-primary">${asig.codigo}</strong>
+                    <span class="badge bg-secondary ms-2">Nivel ${asig.nivel}</span>
+                </div>
+                <small class="text-muted">${asig.nombre}</small>
+            </div>
+            <div class="card-body">
+                <div class="row g-2 mb-2">
+                    <div class="col-6">
+                        <label class="form-label fw-small mb-1">Total cursos</label>
+                        <input type="number" class="form-control form-control-sm input-cursos input-total"
+                               min="0" max="20" value="0" data-idx="${idx}">
+                    </div>
+                    <div class="col-6 d-flex align-items-end">
+                        <div class="form-check w-100">
+                            <input class="form-check-input input-lab" type="checkbox" value="1" data-idx="${idx}" id="lab-${idx}">
+                            <label class="form-check-label fw-small" for="lab-${idx}">
+                                <i class="bi bi-cpu-fill me-1"></i>Requiere Lab
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                ${matchHTML}
+                <div class="mb-2">
+                    <label class="form-label fw-small mb-1">Nota / Requerimiento</label>
+                    <input type="text" class="form-control form-control-sm input-desc"
+                           placeholder="Ej: Sala con proyector, 40+ alumnos..." data-idx="${idx}">
+                </div>
+                <div class="preview-bloques bg-light p-2 rounded small text-muted preview-bloques" id="preview-${idx}">
+                    Sin cursos configurados
+                </div>
+            </div>
+        </div>`;
+}
+
+// ============================================
+// EVENTOS EN CADA ASIGNATURA
+// ============================================
+function bindAsignaturaEvents() {
+    $$('.input-total, .input-lab, .input-desc, .input-match').forEach(el => {
+        el.removeEventListener('input', onAsignaturaChange);
+        el.removeEventListener('change', onAsignaturaChange);
+        el.addEventListener('input', onAsignaturaChange);
+        el.addEventListener('change', onAsignaturaChange);
+    });
+    bindMatchPanelEvents();
+}
+
+function onAsignaturaChange(e) {
+    const idx = parseInt(e.target.dataset.idx);
+    actualizarPreview(idx);
+    actualizarBotonGenerar();
+    estado.hayCambios = true;
+}
+
+// ============================================
+// MATCH PANEL EVENTS
+// ============================================
+function bindMatchPanelEvents() {
+    $$('.input-match').forEach(chk => {
+        chk.removeEventListener('change', handleMatchToggle);
+        chk.addEventListener('change', handleMatchToggle);
+    });
+}
+
+function handleMatchToggle(e) {
+    const chk = e.target;
+    const idx = parseInt(chk.dataset.idx);
+    const panel = $(`#match-panel-${idx}`);
+    const summary = $(`#match-summary-${idx}`);
+    const asig = estado.asignaturas[idx];
+
+    if (chk.checked && asig.mallas_match.length > 0) {
+        renderMatchPanel(idx, asig);
+        panel.classList.remove('d-none');
+        summary.classList.add('d-none');
+        bindMatchPanelInputs(idx);
+        // Update when total changes
+        $(`.input-total[data-idx="${idx}"]`).addEventListener('input', () => {
+            actualizarMatchSummary(idx);
+        });
+    } else {
+        panel.classList.add('d-none');
+        panel.innerHTML = '';
+        summary.classList.add('d-none');
+        summary.innerHTML = '';
+        actualizarPreview(idx);
+        actualizarBotonGenerar();
+    }
+
+    const card = document.querySelector(`.asignatura-card[data-idx="${idx}"]`);
+    card.classList.toggle('match-activo', chk.checked);
+}
+
+function renderMatchPanel(idx, asig) {
+    const panel = $(`#match-panel-${idx}`);
+    const totalValue = parseInt($(`.input-total[data-idx="${idx}"]`)?.value) || 0;
+
+    let html = `
+        <div class="alert alert-info py-1 px-2 mb-2 small">
+            <i class="bi bi-info-circle me-1"></i>
+            Total cursos: <strong id="match-total-${idx}">${totalValue}</strong>.
+            Reparta cuántos van a cada malla:
+        </div>
+        <div class="row g-2">`;
+
+    asig.mallas_match.forEach(m => {
+        const esActual = m.es_actual === true;
+        const checked = esActual ? 'checked' : '';
+        const numDisabled = esActual ? '' : 'disabled';
+        const numValue = esActual ? totalValue : 0;
+        const bgClass = esActual ? 'bg-success bg-opacity-10 border-success' : 'bg-light';
+        const labelExtra = esActual ? '<span class="badge bg-success ms-1">Actual</span>' : '';
+
+        html += `
+            <div class="col-12 col-md-6">
+                <div class="d-flex align-items-center gap-2 p-2 ${bgClass} rounded border ${esActual ? 'border-2' : ''}">
+                    <input class="form-check-input match-malla-chk" type="checkbox"
+                           value="${m.id}" data-idx="${idx}" id="match-m-${idx}-${m.id}" ${checked}>
+                    <label class="form-check-label fw-small mb-0 flex-grow-1" for="match-m-${idx}-${m.id}">
+                        <strong>${m.codigo}</strong> ${m.nombre} ${labelExtra}
+                    </label>
+                    <div class="d-flex align-items-center gap-1">
+                        <span class="text-muted small">Cursos:</span>
+                        <input type="number" class="form-control form-control-sm match-malla-num"
+                               min="0" max="20" value="${numValue}" style="width: 65px;"
+                               data-idx="${idx}" data-malla="${m.id}" ${numDisabled}>
+                    </div>
+                </div>
+            </div>`;
+    });
+
+    html += '</div>';
+    panel.innerHTML = html;
+}
+
+function bindMatchPanelInputs(idx) {
+    const panel = $(`#match-panel-${idx}`);
+    const updateMatch = () => actualizarMatchSummary(idx);
+
+    panel.querySelectorAll('.match-malla-chk').forEach(c => {
+        c.removeEventListener('change', handleMatchMallaToggle);
+        c.addEventListener('change', handleMatchMallaToggle);
+    });
+    panel.querySelectorAll('.match-malla-num').forEach(i => {
+        i.removeEventListener('input', updateMatch);
+        i.addEventListener('input', updateMatch);
+    });
+
+    function handleMatchMallaToggle(e) {
+        const chk = e.target;
+        const numInput = panel.querySelector(`.match-malla-num[data-malla="${chk.value}"]`);
+        numInput.disabled = !chk.checked;
+        if (!chk.checked) numInput.value = 0;
+        updateMatch();
+    }
+}
+
+function actualizarMatchSummary(idx) {
+    const total = parseInt($(`.input-total[data-idx="${idx}"]`)?.value) || 0;
+    const panel = $(`#match-panel-${idx}`);
+    const summary = $(`#match-summary-${idx}`);
+    const totalEl = $(`#match-total-${idx}`);
+
+    if (totalEl) totalEl.textContent = total;
+
+    let sumMatch = 0;
+    let detalles = [];
+    panel.querySelectorAll('.match-malla-chk:checked').forEach(chk => {
+        const num = parseInt(panel.querySelector(`.match-malla-num[data-malla="${chk.value}"]`)?.value) || 0;
+        if (num > 0) {
+            sumMatch += num;
+            const label = panel.querySelector(`label[for="match-m-${idx}-${chk.value}"]`);
+            const mallaName = label ? label.textContent.trim() : chk.value;
+            detalles.push(`${num} en ${mallaName.split(' - ')[0]}`);
+        }
+    });
+
+    if (sumMatch > 0) {
+        summary.classList.remove('d-none');
+        let txt = `Repartidos: ${sumMatch}/${total} ` + detalles.join(', ');
+        if (sumMatch > total) txt += ' <span class="text-danger fw-bold">⚠️ EXCEDE TOTAL</span>';
+        else if (sumMatch < total) txt += ' <span class="text-warning">⚠️ FALTAN ' + (total - sumMatch) + '</span>';
+        else txt += ' <span class="text-success">✓ OK</span>';
+        summary.innerHTML = txt;
+    } else {
+        summary.classList.add('d-none');
+    }
+
+    actualizarPreview(idx);
+    actualizarBotonGenerar();
+}
+
+// ============================================
+// PREVIEW CÁLCULO
+// ============================================
+function actualizarPreview(idx) {
+    const asig = estado.asignaturas[idx];
+    const total = parseInt($(`.input-total[data-idx="${idx}"]`)?.value) || 0;
+    const lab = $(`.input-lab[data-idx="${idx}"]`)?.checked || false;
+    const match = $(`.input-match[data-idx="${idx}"]`)?.checked || false;
+
+    let texto = '';
+    if (total === 0) {
+        texto = 'Sin cursos configurados';
+    } else {
+        const bloquesTeoria = total * 2;
+        const bloquesLab = lab ? total * 1 : 0;
+        const totalBloques = bloquesTeoria + bloquesLab;
+
+        texto = `${total} curso${total > 1 ? 's' : ''} = ${bloquesTeoria} bloques teoría`;
+        if (lab) texto += ` + ${bloquesLab} lab`;
+        texto += ` (${totalBloques} bloques totales)`;
+
+        if (match) {
+            const panel = $(`#match-panel-${idx}`);
+            let sumMatch = 0;
+            panel.querySelectorAll('.match-malla-chk:checked').forEach(chk => {
+                const num = parseInt(panel.querySelector(`.match-malla-num[data-malla="${chk.value}"]`)?.value) || 0;
+                sumMatch += num;
+            });
+            if (sumMatch > 0) {
+                texto += ` → Match: ${sumMatch}/${total} repartidos`;
+                if (sumMatch > total) texto += ' ⚠️ EXCEDE';
+                else if (sumMatch < total) texto += ' ⚠️ FALTAN';
+                else texto += ' ✓';
+            } else {
+                texto += ' → Match: sin repartir';
+            }
+        }
+    }
+
+    const el = $(`#preview-${idx}`);
+    el.textContent = texto;
+    el.classList.toggle('text-danger', texto.includes('EXCEDE'));
+    el.classList.toggle('text-warning', texto.includes('FALTAN') && !texto.includes('EXCEDE'));
+    el.classList.toggle('text-success', total > 0 && !texto.includes('EXCEDE') && !texto.includes('FALTAN'));
+
+    const card = document.querySelector(`.asignatura-card[data-idx="${idx}"]`);
+    card.classList.toggle('lab-activo', lab && total > 0);
+}
+
+// ============================================
+// BOTÓN GENERAR
+// ============================================
+function actualizarBotonGenerar() {
+    const btn = $('#btn-generar');
+    let hayCursos = false;
+    let valido = true;
+
+    estado.asignaturas.forEach((_, idx) => {
+        const total = parseInt($(`.input-total[data-idx="${idx}"]`)?.value) || 0;
+        if (total > 0) hayCursos = true;
+
+        const match = $(`.input-match[data-idx="${idx}"]`)?.checked || false;
+        if (match) {
+            const panel = $(`#match-panel-${idx}`);
+            let sumMatch = 0;
+            panel.querySelectorAll('.match-malla-chk:checked').forEach(chk => {
+                const num = parseInt(panel.querySelector(`.match-malla-num[data-malla="${chk.value}"]`)?.value) || 0;
+                sumMatch += num;
+            });
+            if (sumMatch > total) valido = false;
+        }
+    });
+
+    btn.disabled = !hayCursos || !valido || !estado.anioId;
+    if (!estado.anioId) {
+        btn.title = 'Seleccione un Año Académico';
+    } else if (!valido) {
+        btn.title = 'Match excede total en alguna asignatura';
+    } else if (!hayCursos) {
+        btn.title = 'Configure al menos 1 curso en alguna asignatura';
+    } else {
+        btn.title = '';
+    }
+}
+
+// ============================================
+// GENERAR (POST)
+// ============================================
+async function onGenerarClick() {
+    const btn = $('#btn-generar');
+    if (btn.disabled) return;
+
+    const items = [];
+
+    estado.asignaturas.forEach((asig, idx) => {
+        const total = parseInt($(`.input-total[data-idx="${idx}"]`)?.value) || 0;
+        if (total === 0) return;
+
+        const lab = $(`.input-lab[data-idx="${idx}"]`)?.checked || false;
+        const desc = $(`.input-desc[data-idx="${idx}"]`)?.value || '';
+        const match = $(`.input-match[data-idx="${idx}"]`)?.checked || false;
+
+        let distribucion = {};
+        if (match) {
+            const panel = $(`#match-panel-${idx}`);
+            panel.querySelectorAll('.match-malla-chk:checked').forEach(chk => {
+                const num = parseInt(panel.querySelector(`.match-malla-num[data-malla="${chk.value}"]`)?.value) || 0;
+                if (num > 0) distribucion[parseInt(chk.value)] = num;
+            });
+        }
+
+        items.push({
+            asignatura_id: asig.id,
+            total_cursos: total,
+            lab: lab,
+            descripcion: desc,
+            match: match,
+            distribucion: distribucion
+        });
+    });
+
+    if (items.length === 0) {
+        showToast('No hay cursos para generar', 'warning');
+        return;
+    }
+
+    const payload = {
+        malla_id: estado.mallaId,
+        semestre_id: estado.anioId,
+        nivel: estado.nivel,
+        items: items
+    };
+
+    setSpinner(true);
+
+    try {
+        const resp = await fetch(window.urls.generadorRapido || '/generador-rapido/', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': getCookie('csrftoken')
+            },
+            body: JSON.stringify(payload)
+        });
+
+        const data = await resp.json();
+
+        if (data.status === 'ok') {
+            showToast(data.message, 'success');
+            resetForm();
+        } else {
+            showToast(data.message, 'error');
+        }
+    } catch (e) {
+        showToast('Error de conexión: ' + e.message, 'error');
+    } finally {
+        setSpinner(false);
+    }
+}
+
+function resetForm() {
+    $$('.input-total').forEach(i => i.value = 0);
+    $$('.input-lab').forEach(i => i.checked = false);
+    $$('.input-match').forEach(i => i.checked = false);
+    $$('.input-desc').forEach(i => i.value = '');
+    $$('.match-panel').forEach(p => { p.classList.add('d-none'); p.innerHTML = ''; });
+    $$('.match-summary').forEach(s => { s.classList.add('d-none'); s.innerHTML = ''; });
+    estado.asignaturas.forEach((_, idx) => actualizarPreview(idx));
+    actualizarBotonGenerar();
+}
+
+// ============================================
+// UTILIDADES
+// ============================================
+function showToast(message, type = 'info') {
+    const bg = { success: 'bg-success', error: 'bg-danger', warning: 'bg-warning', info: 'bg-info' }[type] || 'bg-info';
+    const icon = { success: 'bi-check-circle-fill', error: 'bi-x-circle-fill', warning: 'bi-exclamation-triangle-fill', info: 'bi-info-circle-fill' }[type] || 'bi-info-circle-fill';
+    const toast = document.createElement('div');
+    toast.className = `toast ${bg} text-white align-items-center border-0`;
+    toast.setAttribute('role', 'alert');
+    toast.innerHTML = `
+        <div class="d-flex">
+            <div class="toast-body"><i class="bi ${icon} me-2"></i>${message}</div>
+            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+        </div>`;
+    $('#toast-container').appendChild(toast);
+    new bootstrap.Toast(toast, { delay: 4000 }).show();
+    toast.addEventListener('hidden.bs.toast', () => toast.remove());
+}
+
+function setSpinner(show, text = 'Generando horarios...') {
+    $('#spinner').classList.toggle('active', show);
+    $('#spinner-text').textContent = text;
+}
+
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}

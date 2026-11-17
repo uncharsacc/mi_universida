@@ -1,0 +1,26 @@
+{# Modal Admin: Ver horario de profesor - Solo Admin #}
+{% if es_administrador %}
+<div class="modal fade" id="modalAdmin" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-info text-white">
+                <h5 class="modal-title fw-semibold"><i class="bi bi-person-badge me-2"></i>Horarios por Profesor</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <label for="selectProfe" class="form-label fw-medium">Selecciona un Docente</label>
+                <select class="form-select mb-3" id="selectProfe">
+                    {% for p in profesores %}
+                        <option value="{{ p.id_usuario }}">{{ p.nombre_completo }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-info text-white w-100 py-2 fw-medium" onclick="irAHorarioProfe()">
+                    <i class="bi bi-eye me-1"></i> Ver Horario Seleccionado
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}

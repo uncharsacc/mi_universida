@@ -1,30 +1,29 @@
-{% load extras %} {# Carga el filtro que acabamos de crear #}
+{% load extras %}
 
 <div class="contenedor-celda-admin">
     {# ... (mantén tu lógica de reservas de arriba igual) ... #}
 
-    {% if rol|lower == 'administrativo' or rol|lower == 'administrador' %}
-        <button class="btn btn-xs btn-outline-secondary border-dashed w-100 py-1 mt-1" 
-                style="font-size: 0.6rem; border-style: dashed;"
+    {% if rol|lower == 'administrador' or rol|lower == 'secretario_academico' %}
+        <button class="btn btn-sm btn-outline-secondary border w-100 py-1 mt-1"
                 onclick="abrirModalAdmin('{{ bloque.id_bloque }}', '{{ dia }}', '{{ bloque.hora_inicio|time:'H:i' }}')">
-            + Añadir Ramo
+            <i class="bi bi-plus me-1"></i> Añadir Ramo
         </button>
 
-    {% elif rol|lower == 'profesor' or rol|lower == 'admin' %}
+    {% elif rol|lower == 'profesor' %}
         {# Construimos la llave única para este cuadro: "ID,Dia" #}
         {% with bloque_dia=bloque.id_bloque|stringformat:"s"|add:","|add:dia %}
-            
-            <button class="btn btn-sm w-100 py-2 mt-1 btn-dispo 
-                {% if bloque_dia in mis_disponibilidades %}btn-success{% else %}btn-outline-warning{% endif %}" 
+
+            <button class="btn btn-sm w-100 py-2 mt-1
+                {% if bloque_dia in mis_disponibilidades %}btn-success{% else %}btn-outline-warning{% endif %}"
                 onclick="alternarDisponibilidad(this, '{{ dia }}', '{{ bloque.id_bloque }}', '{{ anio_actual_obj.id }}')">
-                
+
                 {% if bloque_dia in mis_disponibilidades %}
-                    <i class="bi bi-check-circle-fill"></i> Seleccionado
+                    <i class="bi bi-check-circle-fill me-1"></i> Seleccionado
                 {% else %}
-                    <i class="bi bi-check-circle"></i> Disponible
+                    <i class="bi bi-check-circle me-1"></i> Disponible
                 {% endif %}
             </button>
-            
+
         {% endwith %}
     {% endif %}
 </div>

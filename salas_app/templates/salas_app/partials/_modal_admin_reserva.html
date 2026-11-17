@@ -1,0 +1,66 @@
+{# Modal Asignación Global (Admin/Secretario) #}
+<div class="modal fade" id="modalAdminReserva" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-brand text-white">
+                <h5 class="modal-title fw-semibold"><i class="bi bi-person-plus me-2"></i>Asignación Global</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <form method="POST" action="{% url 'crear_reserva_admin' %}" novalidate>
+                {% csrf_token %}
+                <input type="hidden" name="hoja_id" value="{{ hoja_actual_obj.id }}">
+
+                <div class="modal-body">
+                    <div class="alert alert-brand py-2 text-center mb-4" role="status">
+                        <i class="bi bi-info-circle me-1"></i>
+                        <span id="infoReservaAdmin" class="fw-medium"></span>
+                    </div>
+                    <input type="hidden" id="admin_bloque_id" name="bloque_id">
+                    <input type="hidden" id="admin_dia_nombre" name="dia_nombre">
+                    <input type="hidden" id="admin_sala_id" name="sala_id" required>
+                    <input type="hidden" name="nombre_hoja" value="{{ hoja_actual }}">
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label for="id_profesor" class="form-label">1. BUSCAR PROFESOR</label>
+                            <select name="id_profesor" id="id_profesor" class="form-select" required>
+                                <option value="">Selecciona Docente...</option>
+                                {% for p in profesores_all %}
+                                    <option value="{{ p.id_usuario }}">{{ p.nombre_completo }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="id_nombre_curso_admin" class="form-label">2. NOMBRE DEL RAMO</label>
+                            <input type="text" name="nombre_curso" id="id_nombre_curso_admin" class="form-control" placeholder="Ej: Redes II" required autocomplete="off">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label">3. ELEGIR SALA (Usa filtros arriba)</label>
+                            <div class="grid-salas border rounded p-3" style="background: var(--color-surface-subtle); border-color: var(--color-border) !important;">
+                                <div class="row g-2" id="contenedorSalasAdmin">
+                                    {% for sala in salas %}
+                                    <div class="col-md-3 item-sala-admin" data-casa="{{ sala.id_edificio.id_sede_id }}" data-edificio="{{ sala.id_edificio_id }}">
+                                        <div class="sala-card h-100 text-center p-2" onclick="seleccionarSalaAdmin(this, '{{ sala.id_sala }}')" tabindex="0" role="button" aria-label="Seleccionar {{ sala.nombre_sala }}">
+                                            <div class="fw-semibold small" style="color: var(--color-brand);">{{ sala.nombre_sala }}</div>
+                                            <div class="text-muted" style="font-size: var(--text-xs);">{{ sala.tipo_sala }}</div>
+                                        </div>
+                                    </div>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="id_color_curso" class="form-label">4. COLOR DISTINTIVO</label>
+                            <input type="color" name="color_curso" id="id_color_curso" class="form-control form-control-color w-100" value="#0d6efd" title="Color del ramo en el horario">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-primary w-100 py-2 fw-medium" id="btnConfirmarAdmin" disabled>
+                        <i class="bi bi-check-lg me-1"></i> Crear Asignación Global
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

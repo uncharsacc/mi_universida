@@ -1,0 +1,144 @@
+{% load static extras %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{ malla.codigo }} - {{ malla.nombre }} | SACC & VISION</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+<link rel="stylesheet" href="{% static 'css/design-system.css' %}">
+</head>
+<body>
+<div class="container-fluid">
+  <!-- Toolbar -->
+  <div class="toolbar">
+    <div class="d-flex flex-wrap gap-3 align-items-center">
+      <div class="flex-1 min-w-0">
+        <h4 class="fw-bold mb-1" style="font-size: var(--text-xl);"><i class="bi bi-diagram-3 text-brand me-2"></i>{{ malla.codigo }} - {{ malla.nombre }}</h4>
+        <p class="text-muted mb-0 small">{{ malla.descripcion|default:'Sin descripción' }}</p>
+      </div>
+      <div class="d-flex gap-2 flex-wrap">
+        <a href="{% url 'exportar_malla_excel' malla.id_malla %}" class="btn btn-success btn-sm">
+          <i class="bi bi-file-earmark-spreadsheet me-1"></i> Excel
+        </a>
+        <a href="{% url 'exportar_malla_pdf' malla.id_malla %}" class="btn btn-danger btn-sm">
+          <i class="bi bi-file-earmark-pdf me-1"></i> PDF
+        </a>
+        <a href="{% url 'lista_mallas_visual' %}" class="btn btn-outline-secondary btn-sm">
+          <i class="bi bi-arrow-left me-1"></i> Volver
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Leyenda áreas -->
+  <div class="card mb-4">
+    <div class="card-body py-3">
+      <div class="legend">
+        <span class="fw-medium me-2" style="color: var(--color-text-secondary);">Áreas:</span>
+        <span class="legend-item"><span class="legend-color" style="background: #BDD7EE;"></span> Ciencias Básicas</span>
+        <span class="legend-item"><span class="legend-color" style="background: #F4B084;"></span> Ciencias de la Ingeniería</span>
+        <span class="legend-item"><span class="legend-color" style="background: #C6EFCE;"></span> Especialidad Informática</span>
+        <span class="legend-item"><span class="legend-color" style="background: #FFEB9C;"></span> Formación Integral</span>
+        <span class="legend-item"><span class="legend-color" style="background: #D9E2F3;"></span> Idiomas</span>
+        <span class="legend-item"><span class="legend-color" style="background: #E2EFDA;"></span> Prácticas y Titulación</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Semestres -->
+  <div class="sem-grid" id="semGrid">
+    {% for sem in semestres_con_datos %}
+    <div class="sem-col" data-sem="{{ sem }}">
+      <div class="sem-header">
+        SEM {{ sem }} <span class="badge bg-brand ms-1">{{ semestres|get_item:sem|length }}</span>
+      </div>
+      <div class="sem-slot" data-sem="{{ sem }}">
+        {% for a in semestres|get_item:sem %}
+        <div class="asig-card" data-id="{{ a.id }}" data-codigo="{{ a.codigo }}" style="background:{{ a.area_color|default:'#ffffff' }};">
+          <div class="code">{{ a.codigo }}</div>
+          <div class="area">{{ a.area }}</div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+    {% for sem in "123456789"|make_list %}
+      {% if sem|add:0 not in semestres_con_datos %}
+      <div class="sem-col" data-sem="{{ sem|add:0 }}">
+        <div class="sem-header text-muted">SEM {{ sem|add:0 }} <span class="badge bg-secondary">0</span></div>
+        <div class="sem-slot" data-sem="{{ sem|add:0 }}"><small class="text-muted">Sin asignaturas</small></div>
+      </div>
+      {% endif %}
+    {% endfor %}
+  </div>
+
+  <!-- SVG Layer para flechas -->
+  <svg class="svg-layer" id="svgLayer" style="width:100%;height:100%;"></svg>
+</div>
+
+<script>
+// =============================================
+// DATOS INYECTADOS DESDE DJANGO
+// =============================================
+const semestres = {{ semestres|safe }};
+const conexiones = {{ conexiones|safe }};
+const areaColors = {
+  'Ciencias Básicas': '#BDD7EE',
+  'Ciencias de la Ingeniería': '#F4B084',
+  'Especialidad Informática': '#C6EFCE',
+  'Formación Integral': '#FFEB9C',
+  'Idiomas': '#D9E2F3',
+  'Prácticas y Titulación': '#E2EFDA'
+};
+
+// =============================================
+// RENDER SVG FLECHAS
+// =============================================
+function renderSVG() {
+  const svg = document.getElementById('svgLayer');
+  const container = document.querySelector('.container-fluid');
+  const containerRect = container.getBoundingClientRect();
+
+  // Posiciones de todas las tarjetas
+  const pos = {};
+  document.querySelectorAll('.asig-card').forEach(c => {
+    const r = c.getBoundingClientRect();
+    pos[c.dataset.codigo] = {
+      x: r.left + r.width/2 - containerRect.left,
+      y: r.top + r.height/2 - containerRect.top
+    };
+  });
+
+  let paths = '';
+  conexiones.forEach(conn => {
+    const o = pos[conn.origen];
+    const d = pos[conn.destino];
+    if (o && d) {
+      const mx = (o.x + d.x) / 2;
+      paths += `<path d="M${o.x},${o.y} C${mx},${o.y} ${mx},${d.y} ${d.x},${d.y}" stroke="#fd7e14" stroke-width="2" fill="none" marker-end="url(#arrow)"/>`;
+      // Etiqueta opcional
+      paths += `<text x="${mx}" y="${(o.y+d.y)/2 - 5}" text-anchor="middle" font-size="10" fill="#fd7e14" font-weight="bold">${conn.tipo}</text>`;
+    }
+  });
+
+  svg.innerHTML = `
+    <defs>
+      <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+        <path d="M0,0 L0,6 L9,3 z" fill="#fd7e14"/>
+      </marker>
+    </defs>
+    ${paths}
+  `;
+}
+
+// Render inicial y en resize/scroll
+renderSVG();
+window.addEventListener('resize', renderSVG);
+window.addEventListener('scroll', renderSVG);
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

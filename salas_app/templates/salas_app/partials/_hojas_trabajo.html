@@ -1,0 +1,30 @@
+{# Hojas de Trabajo / Niveles / Mallas (Solo Admin/Secretario) #}
+{% if rol|lower == 'administrador' or rol|lower == 'secretario_academico' %}
+<div class="d-flex align-items-center flex-wrap gap-3 mb-4 p-3" style="background: var(--color-surface-elevated); border: 1px solid var(--color-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm);">
+    <div class="fw-semibold text-muted small text-uppercase" style="color: var(--color-text-muted); letter-spacing: 0.05em;">Hojas de Trabajo (Niveles/Mallas):</div>
+
+    <div class="nav nav-pills flex-wrap gap-2">
+        {% for semestre in lista_semestres %}
+        <div class="btn-group">
+            <a href="?anio_id={{ anio_actual_obj.id }}&hoja_id={{ semestre.id }}"
+            class="nav-link {% if semestre.id == hoja_actual_obj.id %}active{% endif %} border-0"
+            style="padding: var(--space-2) var(--space-4); font-size: var(--text-sm); font-weight: 500;">
+            {{ semestre.nombre }}
+            </a>
+
+            <form method="POST" action="{% url 'eliminar_hoja' %}" style="display:inline;">
+                {% csrf_token %}
+                <input type="hidden" name="nombre_hoja" value="{{ semestre.id }}">
+                <button type="submit" class="btn btn-outline-danger btn-sm rounded-end" style="padding: var(--space-2) var(--space-3); border-left: none;" title="Eliminar hoja">
+                    <i class="bi bi-trash"></i>
+                </button>
+            </form>
+        </div>
+        {% endfor %}
+
+        <button class="btn btn-outline-primary btn-sm rounded-pill px-4 ms-1" data-bs-toggle="modal" data-bs-target="#modalGestionAnioSemestre" style="padding: var(--space-2) var(--space-4); font-size: var(--text-sm); font-weight: 500;">
+            <i class="bi bi-plus me-1"></i> Nueva Hoja de Malla
+        </button>
+    </div>
+</div>
+{% endif %}

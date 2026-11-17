@@ -1,0 +1,36 @@
+{# Panel de Distribución Match (renderizado dinámicamente via JS) #}
+{% for m in mallas_match %}
+    {% if not m.es_actual %}
+    <div class="col-12 col-md-6">
+        <div class="d-flex align-items-center gap-2 p-2 bg-light rounded border">
+            <input class="form-check-input match-malla-chk" type="checkbox"
+                   value="{{ m.id }}" data-idx="{{ idx }}" id="match-m-{{ idx }}-{{ m.id }}">
+            <label class="form-check-label fw-small mb-0 flex-grow-1" for="match-m-{{ idx }}-{{ m.id }}">
+                <strong>{{ m.codigo }}</strong> {{ m.nombre }}
+            </label>
+            <div class="d-flex align-items-center gap-1">
+                <span class="text-muted small">Cursos:</span>
+                <input type="number" class="form-control form-control-sm match-malla-num"
+                       min="0" max="20" value="0" style="width: 65px;"
+                       data-idx="{{ idx }}" data-malla="{{ m.id }}" disabled>
+            </div>
+        </div>
+    </div>
+    {% else %}
+    <div class="col-12 col-md-6">
+        <div class="d-flex align-items-center gap-2 p-2 bg-success bg-opacity-10 border-success rounded border-2">
+            <input class="form-check-input match-malla-chk" type="checkbox"
+                   value="{{ m.id }}" data-idx="{{ idx }}" id="match-m-{{ idx }}-{{ m.id }}" checked>
+            <label class="form-check-label fw-small mb-0 flex-grow-1" for="match-m-{{ idx }}-{{ m.id }}">
+                <strong>{{ m.codigo }}</strong> {{ m.nombre }} <span class="badge bg-success ms-1">Actual</span>
+            </label>
+            <div class="d-flex align-items-center gap-1">
+                <span class="text-muted small">Cursos:</span>
+                <input type="number" class="form-control form-control-sm match-malla-num"
+                       min="0" max="20" value="0" style="width: 65px;"
+                       data-idx="{{ idx }}" data-malla="{{ m.id }}">
+            </div>
+        </div>
+    </div>
+    {% endif %}
+{% endfor %}

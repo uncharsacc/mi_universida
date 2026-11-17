@@ -1,0 +1,67 @@
+{# Modal Detalle/Editar Reserva #}
+<div class="modal fade" id="modalDetalleReserva" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-info text-white">
+                <h5 class="modal-title fw-semibold"><i class="bi bi-info-circle me-2"></i>Detalle de la Clase</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <form id="formEditar" method="POST" action="" novalidate>
+                {% csrf_token %}
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="edit_curso" class="form-label">Asignatura</label>
+                        <input type="text" id="edit_curso" name="nombre_curso" class="form-control fw-semibold"
+                            {% if rol|lower != 'administrador' %}readonly{% endif %}>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Profesor</label>
+                        {% if rol|lower == 'administrador' %}
+                            <select id="edit_profesor_select" name="id_profesor" class="form-select">
+                                {% for p in profesores_all %}
+                                    <option value="{{ p.id_usuario }}">{{ p.nombre_completo }}</option>
+                                {% endfor %}
+                            </select>
+                        {% else %}
+                            <input type="text" id="edit_profe_nombre" class="form-control" readonly style="background: var(--color-surface-subtle);">
+                        {% endif %}
+                    </div>
+
+                    <div class="row g-3">
+                        <div class="col-6">
+                            <label class="form-label">Sala</label>
+                            <div class="p-3 border rounded" style="background: var(--color-surface-subtle); border-color: var(--color-border) !important;" id="edit_info_sala"></div>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label">Tipo</label>
+                            <div class="p-3 border rounded" style="background: var(--color-surface-subtle); border-color: var(--color-border) !important;" id="edit_tipo_sala"></div>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label">Capacidad</label>
+                            <div class="p-3 border rounded d-flex align-items-center gap-2" style="background: var(--color-surface-subtle); border-color: var(--color-border) !important;">
+                                <i class="bi bi-people text-muted"></i>
+                                <span id="edit_capacidad" class="fw-semibold"></span> personas
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-footer">
+                    {% if rol|lower == 'administrador' %}
+                        <button type="button" class="btn btn-outline-danger" onclick="confirmarEliminarDesdeModal()">
+                            <i class="bi bi-trash me-1"></i> Eliminar
+                        </button>
+                        <button type="submit" class="btn btn-success">
+                            <i class="bi bi-check-lg me-1"></i> Guardar Cambios
+                        </button>
+                    {% else %}
+                        <button type="button" class="btn btn-secondary w-100" data-bs-dismiss="modal">
+                            <i class="bi bi-x me-1"></i> Cerrar
+                        </button>
+                    {% endif %}
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

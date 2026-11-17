@@ -1,240 +1,157 @@
+{% load static %}
 <!DOCTYPE html>
 <html lang="es">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SACC & VISION - Menú</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <title>SACC & VISION - Menú Principal</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
-    <style>
-        .card-menu { transition: all 0.3s ease; cursor: pointer; border: none; min-height: 300px; }
-        .card-menu:hover { transform: translateY(-10px); box-shadow: 0 10px 20px rgba(0,0,0,0.1) !important; }
-        .icon-box { width: 70px; height: 70px; display: flex; align-items: center; justify-content: center; border-radius: 50%; margin: 0 auto 20px; }
-    </style>
+    <link rel="stylesheet" href="{% static 'css/design-system.css' %}">
 </head>
-<body class="bg-light">
+<body>
 
-    <nav class="navbar navbar-expand-lg navbar-dark bg-dark shadow-sm">
+    <nav class="navbar navbar-expand-lg navbar-dark shadow-sm">
         <div class="container">
-            <a class="navbar-brand fw-bold" href="#">SACC & VISION</a>
-            <div class="navbar-text text-white">
-                Bienvenido, <span class="fw-bold text-info">{{ nombre }}</span> | 
-                <a href="{% url 'login' %}" class="btn btn-sm btn-outline-danger ms-2">Salir</a>
+            <a class="navbar-brand fw-bold" href="{% url 'menu_principal' %}">SACC & VISION</a>
+            <div class="navbar-text d-flex align-items-center gap-3">
+                <span>Bienvenido, <strong class="text-accent">{{ nombre }}</strong></span>
+                <a href="{% url 'login' %}" class="btn btn-sm btn-outline-danger">
+                    <i class="bi bi-box-arrow-right"></i> Salir
+                </a>
             </div>
         </div>
     </nav>
 
     <div class="container py-5">
         <div class="text-center mb-5">
-            <h1 class="fw-bold">Gestión Universitaria</h1>
-            <p class="text-muted">¿Qué deseas hacer hoy?</p>
+            <h1 class="fw-bold" style="color: var(--color-brand);">Gestión Universitaria</h1>
+            <p class="text-muted" style="font-size: var(--text-lg); max-width: 600px; margin: 0 auto;">Organiza horarios, salas y mallas curriculares con una herramienta diseñada para equipos académicos.</p>
         </div>
 
         <div class="row g-4 justify-content-center">
-            {# --- 1. TARJETA ASISTENTE (Solo si mostrar_asistente es True) --- #}
+            {# --- 1. TARJETA ASISTENTE (Solo Profesor) --- #}
             {% if mostrar_asistente %}
-            <div class="col-md-4">
-                <div class="card h-100 shadow-sm card-menu text-center p-4" data-bs-toggle="modal" data-bs-target="#modalAsistente">
-                    <div class="icon-box bg-success text-white">
-                        <i class="bi bi-magic fs-2"></i>
+            <div class="col-12 col-md-6 col-lg-4">
+                <div class="card card-interactive h-100 text-center p-4" data-bs-toggle="modal" data-bs-target="#modalAsistente" tabindex="0" role="button" aria-label="Abrir Asistente Inteligente">
+                    <div class="icon-box bg-success-light text-success mx-auto">
+                        <i class="bi bi-magic"></i>
                     </div>
-                    <h4 class="fw-bold">Asistente Inteligente</h4>
-                    <p class="text-muted small">Deja que el sistema te sugiera el mejor horario según tus necesidades.</p>
-                    <button class="btn btn-success w-100 mt-auto">Iniciar Asistente</button>
+                    <h4 class="fw-bold mb-2">Asistente Inteligente</h4>
+                    <p class="text-muted small mb-4">Busca horario según TU disponibilidad marcada en todo el año académico.</p>
+                    <button class="btn btn-success w-100 mt-auto">
+                        <i class="bi bi-arrow-right me-1"></i> Iniciar Asistente
+                    </button>
                 </div>
             </div>
             {% endif %}
 
             {# --- 2. TARJETA TABLERO MANUAL (Siempre visible) --- #}
-            <div class="col-md-4">
+            <div class="col-12 col-md-6 col-lg-4">
                 <a href="{% url 'home' %}" class="text-decoration-none text-dark h-100">
-                    <div class="card h-100 shadow-sm card-menu text-center p-4">
-                        <div class="icon-box bg-primary text-white">
-                            <i class="bi bi-calendar3 fs-2"></i>
+                    <div class="card card-interactive h-100 text-center p-4">
+                        <div class="icon-box bg-brand-light text-brand mx-auto">
+                            <i class="bi bi-calendar3"></i>
                         </div>
-                        <h4 class="fw-bold">Tablero Manual</h4>
-                        <button class="btn btn-primary w-100 mt-auto">Ir al Horario</button>
+                        <h4 class="fw-bold mb-2">Tablero Manual</h4>
+                        <p class="text-muted small mb-4">Visualiza y gestiona el horario semanal por bloques, salas y docentes.</p>
+                        <button class="btn btn-primary w-100 mt-auto">
+                            <i class="bi bi-arrow-right me-1"></i> Ir al Horario
+                        </button>
                     </div>
                 </a>
             </div>
 
-            {# --- 3. TARJETA GESTIÓN (Solo para Admin) --- #}
-            {% if es_admin %}
-            <div class="col-md-4">
-                <div class="card h-100 shadow-sm card-menu text-center p-4 border-info" data-bs-toggle="modal" data-bs-target="#modalAdmin">
-                    <div class="icon-box bg-info text-white">
-                        <i class="bi bi-person-badge fs-2"></i>
+            {# --- 3. TARJETA GESTIÓN PROFESORES (Admin + Secretario) --- #}
+            {% if es_administrador or es_secretario %}
+            <div class="col-12 col-md-6 col-lg-4">
+                <div class="card card-interactive h-100 text-center p-4 border-info" data-bs-toggle="modal" data-bs-target="#modalAdmin" tabindex="0" role="button" aria-label="Abrir Gestión de Profesores">
+                    <div class="icon-box bg-info-light text-info mx-auto">
+                        <i class="bi bi-person-badge"></i>
                     </div>
-                    <h4 class="fw-bold">Gestión de Profesores</h4>
-                    <p class="text-muted small">Visualiza y supervisa la carga horaria de todos los docentes.</p>
-                    <button class="btn btn-info text-white w-100 mt-auto">Ver Profesores</button>
+                    <h4 class="fw-bold mb-2">Gestión de Profesores</h4>
+                    <p class="text-muted small mb-4">Visualiza y supervisa la carga horaria de todos los docentes.</p>
+                    <button class="btn btn-info text-white w-100 mt-auto">
+                        <i class="bi bi-arrow-right me-1"></i> Ver Profesores
+                    </button>
                 </div>
+            </div>
+            {% endif %}
+
+            {# --- 4. TARJETA GENERADOR RÁPIDO (Solo Administrador) --- #}
+            {% if es_administrador %}
+            <div class="col-12 col-md-6 col-lg-4">
+                <a href="{% url 'generador_rapido' %}" class="text-decoration-none text-dark h-100">
+                    <div class="card card-interactive h-100 text-center p-4 border-danger">
+                        <div class="icon-box bg-accent-light text-accent mx-auto">
+                            <i class="bi bi-lightning-charge-fill"></i>
+                        </div>
+                        <h4 class="fw-bold text-accent mb-2">Generador Rápido</h4>
+                        <p class="text-muted small mb-4">Crea horarios masivos por malla y semestre con Match entre carreras.</p>
+                        <button class="btn btn-accent w-100 mt-auto">
+                            <i class="bi bi-arrow-right me-1"></i> Abrir Generador
+                        </button>
+                    </div>
+                </a>
+            </div>
+            {% endif %}
+
+            {# --- 5. TARJETA VISUALIZAR MALLAS (Admin + Secretario) --- #}
+            {% if es_administrador or es_secretario %}
+            <div class="col-12 col-md-6 col-lg-4">
+                <a href="{% url 'lista_mallas_visual' %}" class="text-decoration-none text-dark h-100">
+                    <div class="card card-interactive h-100 text-center p-4 border-primary">
+                        <div class="icon-box bg-brand-light text-brand mx-auto">
+                            <i class="bi bi-diagram-3"></i>
+                        </div>
+                        <h4 class="fw-bold mb-2">Mallas Curriculares</h4>
+                        <p class="text-muted small mb-4">Visualiza, exporta y gestiona la estructura curricular por carrera.</p>
+                        <button class="btn btn-primary w-100 mt-auto">
+                            <i class="bi bi-arrow-right me-1"></i> Ver Mallas
+                        </button>
+                    </div>
+                </a>
+            </div>
+            {% endif %}
+
+            {# --- 6. TARJETA CARGADOR MALLA (Solo Administrador) --- #}
+            {% if es_administrador %}
+            <div class="col-12 col-md-6 col-lg-4">
+                <a href="{% url 'cargador_malla' %}" class="text-decoration-none text-dark h-100">
+                    <div class="card card-interactive h-100 text-center p-4 border-success">
+                        <div class="icon-box bg-success-light text-success mx-auto">
+                            <i class="bi bi-cloud-upload-fill"></i>
+                        </div>
+                        <h4 class="fw-bold mb-2">Cargador de Malla</h4>
+                        <p class="text-muted small mb-4">Valida y carga mallas curriculares desde JSON a la base de datos.</p>
+                        <button class="btn btn-success w-100 mt-auto">
+                            <i class="bi bi-arrow-right me-1"></i> Cargar Malla
+                        </button>
+                    </div>
+                </a>
             </div>
             {% endif %}
         </div>
     </div>
 
-    <div class="modal fade" id="modalAsistente" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="modal-header bg-success text-white">
-                    <h5 class="modal-title fw-bold">Constructor de Horario</h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                </div>
-                <form id="formAsistente" method="POST">
-                    {% csrf_token %}
-                    <input type="hidden" name="hoja_id" value="{{ request.GET.hoja_id }}">
-                    
-                    <div class="modal-body">
-                        <div class="mb-3">
-                            <label class="form-label fw-bold">Nombre de la Asignatura</label>
-                            <input type="text" name="nombre_curso" class="form-control" required placeholder="Ej: Álgebra Lineal">
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label fw-bold">Cantidad de Bloques</label>
-                            <select name="cant_bloques" class="form-select">
-                                <option value="1">1 Bloque</option>
-                                <option value="2" selected>2 Bloques</option>
-                                <option value="3">3 Bloques</option>
-                            </select>
-                        </div>
-                        <div class="form-check form-switch mb-3">
-                            <input class="form-check-input" type="checkbox" name="check_lab" id="checkLab">
-                            <label class="form-check-label fw-bold" for="checkLab">¿Requiere Laboratorio?</label>
-                        </div>
+    {# MODALES (Partials) #}
+    {% include "salas_app/partials/_modal_asistente.html" %}
+    {% include "salas_app/partials/_modal_admin.html" %}
 
-                        <div id="resultadoSugerencia" class="alert alert-success d-none mt-3">
-                            <h6 class="fw-bold"><i class="bi bi-calendar-check"></i> Sugerencia Encontrada:</h6>
-                            <p id="textoSugerencia" class="mb-0 small"></p>
-                        </div>
+    <script type="module">
+        import { initAsistenteUnificado, irAHorarioProfe } from "{% static 'js/menu_principal.js' %}";
 
-                        <div class="alert alert-info small mt-2">
-                            <i class="bi bi-info-circle"></i> Haz clic en "Buscar" para ver una propuesta aleatoria.
-                        </div>
-                    </div>
-                    <div class="modal-footer bg-light border-0">
-                        <button type="button" class="btn btn-outline-success" onclick="buscarDisponibilidad()">Buscar Mejor Bloque</button>
-                        <a href="{% url 'confirmar_asistente' %}?hoja_id={{ request.GET.hoja_id }}" class="btn btn-success fw-bold disabled" id="btnConfirmarAsistente">Ocupar Horario Sugerido</a>
-                    </div>
-                </form>
-            </div>
-        </div>
-    </div>
+        // Exponer irAHorarioProfe globalmente para onclick inline
+        window.irAHorarioProfe = irAHorarioProfe;
 
-    <div class="modal fade" id="modalAdmin" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="modal-header bg-info text-white">
-                    <h5 class="modal-title fw-bold">Horarios por Profesor</h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <label class="form-label fw-bold">Selecciona un Docente</label>
-                    <select class="form-select mb-3" id="selectProfe">
-                        {% for p in profesores %}
-                            <option value="{{ p.id_usuario }}">{{ p.nombre_completo }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-info text-white w-100" onclick="irAHorarioProfe()">Ver Horario Seleccionado</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <script>
-        function irAHorarioProfe() {
-            const id = document.getElementById('selectProfe').value;
-            if (id) {
-                window.location.href = "/horario/profesor/" + id + "/";
-            }
-        }
-
-        function buscarDisponibilidad() {
-            const btnConfirmar = document.getElementById('btnConfirmarAsistente');
-            const boxSugerencia = document.getElementById('resultadoSugerencia');
-            const textoSugerencia = document.getElementById('textoSugerencia');
-            const form = document.getElementById('formAsistente');
-            
-            // 1. CAMBIO: Capturamos el input del nombre de la asignatura
-            const nombreAsignatura = form.querySelector('input[name="nombre_curso"]').value.trim();
-
-            // 2. CAMBIO: Validación antes de hacer el fetch
-            if (nombreAsignatura === "") {
-                alert("Por favor, ingresa el nombre de la asignatura antes de buscar disponibilidad.");
-                return; // Detiene la función aquí mismo
-            }
-
-            // Deshabilitamos el botón para evitar doble clic y ocultamos sugerencias viejas
-            btnConfirmar.classList.add('disabled');
-            boxSugerencia.classList.add('d-none');
-
-            fetch("{% url 'asistente_rapido' %}", {
-                method: 'POST',
-                body: new FormData(form),
-                headers: {'X-CSRFToken': '{{ csrf_token }}'}
-            })
-            .then(response => response.json())
-            .then(data => {
-                if(data.status === 'ok') {
-                    const s = data.sugerencia;
-                    
-                    // Encabezado dinámico según cantidad de bloques
-                    let msg = `<b class="text-dark">Sugerencia de Teoría (${s.cant_t} bloque${s.cant_t > 1 ? 's' : ''}):</b><br>`;
-                    
-                    // Recorremos la lista de horas que viene del views.py
-                    s.horas_txt.forEach((hora, index) => {
-                        msg += `<i class="bi bi-${index + 1}-circle"></i> Bloque ${index + 1}: ${hora} en sala ${s.sala_t_nom}<br>`;
-                    });
-
-                    msg += `<span class="badge bg-primary mt-1">${s.dia_t}</span><br>`;
-
-                    // Bloque de Laboratorio (Si existe)
-                    if(s.dia_l) {
-                        msg += `<hr class="my-1">`;
-                        msg += `<b class="text-dark">Sugerencia de Laboratorio:</b><br>`;
-                        msg += `<i class="bi bi-flask"></i> Bloque Lab: ${s.hora_l} en sala ${s.sala_l_nom}<br>`;
-                        msg += `<span class="badge bg-info text-dark">${s.dia_l}</span>`;
-                    }
-
-                    textoSugerencia.innerHTML = msg;
-                    boxSugerencia.classList.remove('d-none');
-                    btnConfirmar.classList.remove('disabled'); 
-                } else {
-                    alert("Aviso: " + data.message);
-                }
-            })
-            .catch(error => {
-                console.error("Error:", error);
-                alert("Error en el servidor. Revisa que el servidor Django esté corriendo.");
-                btnConfirmar.classList.remove('disabled'); // Lo reactivamos para que pueda reintentar
-            });
-        }
-        function alternarDisponibilidad(boton, dia, bloqueId) {
-            const formData = new FormData();
-            formData.append('dia', dia);
-            formData.append('bloque_id', bloqueId);
-
-            fetch("{% url 'guardar_disponibilidad' %}", {
-                method: 'POST',
-                body: formData,
-                headers: {'X-CSRFToken': '{{ csrf_token }}'}
-            })
-            .then(response => response.json())
-            .then(data => {
-                if(data.accion === 'creado') {
-                    boton.classList.remove('btn-outline-warning');
-                    boton.classList.add('btn-success'); // Se pone verde al marcar
-                    boton.innerHTML = '<i class="bi bi-check-fill"></i> Marcado';
-                } else {
-                    boton.classList.remove('btn-success');
-                    boton.classList.add('btn-outline-warning'); // Vuelve a normal al desmarcar
-                    boton.innerHTML = '<i class="bi bi-check-circle"></i> Disponible';
-                }
-            });
-        }
+        // Inicializar asistente con URLs de Django
+        document.addEventListener('DOMContentLoaded', () => {
+            initAsistenteUnificado(
+                '{{ csrf_token }}',
+                "{% url 'asistente_unificado' %}"
+            );
+        });
     </script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>

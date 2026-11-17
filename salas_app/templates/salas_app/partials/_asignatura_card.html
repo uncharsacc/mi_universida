@@ -1,0 +1,57 @@
+{# Tarjeta de Asignatura Individual #}
+<div class="col-12 col-md-6 col-lg-4">
+    <div class="card asignatura-card h-100" data-idx="{{ idx }}" data-asig-id="{{ asig.id }}">
+        <div class="card-header card-header-custom d-flex justify-content-between align-items-center">
+            <div>
+                <strong class="text-primary">{{ asig.codigo }}</strong>
+                <span class="badge bg-secondary ms-2">Nivel {{ asig.nivel }}</span>
+            </div>
+            <small class="text-muted">{{ asig.nombre }}</small>
+        </div>
+        <div class="card-body">
+            <div class="row g-2 mb-2">
+                <!-- Total cursos -->
+                <div class="col-6">
+                    <label class="form-label fw-small mb-1">Total cursos</label>
+                    <input type="number" class="form-control form-control-sm input-cursos input-total"
+                           min="0" max="20" value="0" data-idx="{{ idx }}">
+                </div>
+                <!-- Checkbox Lab -->
+                <div class="col-6 d-flex align-items-end">
+                    <div class="form-check w-100">
+                        <input class="form-check-input input-lab" type="checkbox" value="1" data-idx="{{ idx }}" id="lab-{{ idx }}">
+                        <label class="form-check-label fw-small" for="lab-{{ idx }}">
+                            <i class="bi bi-cpu-fill me-1"></i>Requiere Lab
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Match (solo si hay OTRAS mallas con esta asignatura) -->
+            {% if asig.mallas_match|length > 1 %}
+            <div class="mb-2">
+                <div class="form-check">
+                    <input class="form-check-input input-match" type="checkbox" value="1" data-idx="{{ idx }}" id="match-{{ idx }}">
+                    <label class="form-check-label fw-small" for="match-{{ idx }}">
+                        <i class="bi bi-diagram-3-fill me-1"></i>Match con otras mallas ({{ asig.mallas_match|length }} mallas)
+                    </label>
+                </div>
+                <div id="match-panel-{{ idx }}" class="match-panel ms-3 mt-1 d-none" style="font-size: 0.8rem;"></div>
+                <div id="match-summary-{{ idx }}" class="match-summary ms-3 mt-1 small text-muted d-none"></div>
+            </div>
+            {% endif %}
+
+            <!-- Descripción -->
+            <div class="mb-2">
+                <label class="form-label fw-small mb-1">Nota / Requerimiento</label>
+                <input type="text" class="form-control form-control-sm input-desc"
+                       placeholder="Ej: Sala con proyector, 40+ alumnos..." data-idx="{{ idx }}">
+            </div>
+
+            <!-- Preview -->
+            <div class="preview-bloques bg-light p-2 rounded small text-muted preview-bloques" id="preview-{{ idx }}">
+                Sin cursos configurados
+            </div>
+        </div>
+    </div>
+</div>

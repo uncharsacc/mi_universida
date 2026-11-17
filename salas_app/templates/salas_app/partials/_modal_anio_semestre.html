@@ -1,0 +1,70 @@
+{# Modal Gestión Año/Semestre Unificado #}
+<div class="modal fade" id="modalGestionAnioSemestre" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-brand text-white">
+                <h5 class="modal-title fw-semibold"><i class="bi bi-calendar-event me-2"></i>Crear Año Académico o Semestre</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <form method="POST" action="{% url 'gestionar_anio_semestre' %}" novalidate>
+                {% csrf_token %}
+                <div class="modal-body">
+                    <div class="mb-4">
+                        <label class="form-label fw-medium">Modo</label>
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="radio" name="modo" id="modoAnio" value="anio" checked onchange="toggleModo()">
+                            <label class="form-check-label fw-medium" for="modoAnio">
+                                <i class="bi bi-calendar-event me-1 text-brand"></i> Crear Año Académico (genera 2 semestres: 1 y 2)
+                            </label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="modo" id="modoSemestre" value="semestre" onchange="toggleModo()">
+                            <label class="form-check-label fw-medium" for="modoSemestre">
+                                <i class="bi bi-calendar2-week me-1 text-accent"></i> Crear Semestre suelto en año existente
+                            </label>
+                        </div>
+                    </div>
+
+                    <div id="campoAnio">
+                        <label for="nuevo_anio" class="form-label fw-medium">Año (ej: 2026)</label>
+                        <input type="number" name="nuevo_anio" id="nuevo_anio" class="form-control" min="2020" max="2035" placeholder="2026" required>
+                        <div class="form-text">Se crearán automáticamente: 2026-1, 2026-2 con sus 2 semestres cada uno (4 hojas total).</div>
+                    </div>
+
+                    <div id="campoSemestre" style="display: none;">
+                        <label for="anio_id" class="form-label fw-medium">Año Académico</label>
+                        <select name="anio_id" id="anio_id" class="form-select" required>
+                            <option value="">-- Seleccionar año --</option>
+                            {% for a in lista_anios %}
+                            <option value="{{ a.id }}">{{ a.anio }}{% if a.activo %} · Activo{% endif %}</option>
+                            {% endfor %}
+                        </select>
+
+                        <label for="nombre_semestre" class="form-label fw-medium mt-3">Semestre</label>
+                        <select name="nombre_semestre" id="nombre_semestre" class="form-select" required>
+                            <option value="">-- Seleccionar --</option>
+                            <option value="1° Semestre">1° Semestre</option>
+                            <option value="2° Semestre">2° Semestre</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-primary w-100 py-2 fw-medium" id="btnGuardarAnioSemestre">
+                        <i class="bi bi-plus-lg me-1"></i> Crear
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    function toggleModo() {
+        const modoAnio = document.getElementById('modoAnio').checked;
+        document.getElementById('campoAnio').style.display = modoAnio ? 'block' : 'none';
+        document.getElementById('campoSemestre').style.display = modoAnio ? 'none' : 'block';
+        document.getElementById('nuevo_anio').required = modoAnio;
+        document.getElementById('anio_id').required = !modoAnio;
+        document.getElementById('nombre_semestre').required = !modoAnio;
+    }
+</script>

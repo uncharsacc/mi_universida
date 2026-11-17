@@ -1,0 +1,6 @@
+{
+  "session_id": "ff95e2b8-ae99-410f-a415-f345f4b5d182",
+  "original_prompt": "Usá la herramienta add_memory del servidor MCP graphiti para guardar este episodio: 'El proyecto se llama gestión de universidad. Es una aplicación Django con PostgreSQL. El frontend usa templates de Django.' Usá el group_id proyecto_salas.",
+  "timestamp": "2026-11-17T11:36:22.609Z",
+  "git_commit": "ab698d21bad23f87627792dc7f008ee89c44be4b"
+}
