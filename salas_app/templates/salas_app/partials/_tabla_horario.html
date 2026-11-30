@@ -1,32 +1,35 @@
 {# Tabla del horario semanal #}
 <div class="table-responsive" style="border: 1px solid var(--color-border); border-radius: var(--radius-lg); overflow: hidden;">
-    <table class="table table-bordered align-middle mb-0" style="background: var(--color-surface-elevated);">
-        <thead style="background: var(--color-brand);">
+    <table class="table table-bordered align-middle mb-0" style="background: var(--color-surface-elevated); table-layout: fixed; width: 100%;">
+        <thead style="background: var(--color-brand) !important;">
             <tr>
-                <th style="width: 140px; border: none; padding: var(--space-3) var(--space-4); font-weight: 600; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.05em; color: var(--color-text-inverse);">Bloque</th>
-                <th style="border: none; padding: var(--space-3) var(--space-4); font-weight: 600; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.05em; color: var(--color-text-inverse);">Lunes</th>
-                <th style="border: none; padding: var(--space-3) var(--space-4); font-weight: 600; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.05em; color: var(--color-text-inverse);">Martes</th>
-                <th style="border: none; padding: var(--space-3) var(--space-4); font-weight: 600; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.05em; color: var(--color-text-inverse);">Miércoles</th>
-                <th style="border: none; padding: var(--space-3) var(--space-4); font-weight: 600; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.05em; color: var(--color-text-inverse);">Jueves</th>
-                <th style="border: none; padding: var(--space-3) var(--space-4); font-weight: 600; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.05em; color: var(--color-text-inverse);">Viernes</th>
-                <th style="border: none; padding: var(--space-3) var(--space-4); font-weight: 600; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.05em; color: var(--color-text-inverse);">Sábado</th>
+                <th style="width: 140px; border-right: 2px solid var(--color-border) !important; border-bottom: 1px solid var(--color-border) !important; padding: var(--space-3) var(--space-4); font-weight: 600; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.05em; color: var(--color-text-inverse);">Bloque</th>
+                <th style="border-right: 1px solid var(--color-border) !important; border-bottom: 1px solid var(--color-border) !important; padding: var(--space-3) var(--space-4); font-weight: 600; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.05em; color: var(--color-text-inverse); text-align: center;">Lunes</th>
+                <th style="border-right: 1px solid var(--color-border) !important; border-bottom: 1px solid var(--color-border) !important; padding: var(--space-3) var(--space-4); font-weight: 600; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.05em; color: var(--color-text-inverse); text-align: center;">Martes</th>
+                <th style="border-right: 1px solid var(--color-border) !important; border-bottom: 1px solid var(--color-border) !important; padding: var(--space-3) var(--space-4); font-weight: 600; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.05em; color: var(--color-text-inverse); text-align: center;">Miércoles</th>
+                <th style="border-right: 1px solid var(--color-border) !important; border-bottom: 1px solid var(--color-border) !important; padding: var(--space-3) var(--space-4); font-weight: 600; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.05em; color: var(--color-text-inverse); text-align: center;">Jueves</th>
+                <th style="border-right: 1px solid var(--color-border) !important; border-bottom: 1px solid var(--color-border) !important; padding: var(--space-3) var(--space-4); font-weight: 600; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.05em; color: var(--color-text-inverse); text-align: center;">Viernes</th>
+                <th style="border-bottom: 1px solid var(--color-border) !important; padding: var(--space-3) var(--space-4); font-weight: 600; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.05em; color: var(--color-text-inverse); text-align: center;">Sábado</th>
             </tr>
         </thead>
         <tbody>
             {% for bloque in bloques %}
             <tr>
-                <td class="fw-medium small" style="background: var(--color-surface-subtle); border-right: 2px solid var(--color-border); color: var(--color-text-secondary); white-space: nowrap; padding: var(--space-2) var(--space-3); font-size: var(--text-xs);">
+                <td class="fw-medium small" style="background: var(--color-surface-subtle); border-right: 2px solid var(--color-border) !important; border-bottom: 1px solid var(--color-border) !important; color: var(--color-text-secondary); white-space: nowrap; padding: var(--space-2) var(--space-3); font-size: var(--text-xs); text-align: center;">
                     {{ bloque.hora_inicio|time:"H:i" }} - {{ bloque.hora_fin|time:"H:i" }}
                 </td>
 
                 {# Celdas por día - usando partial para el botón #}
-                <td class="celda-reserva" data-dia="Lunes" data-bloque="{{ bloque.id_bloque }}" style="border-color: var(--color-border); padding: var(--space-2); min-width: 140px; vertical-align: top;">
+                <td class="celda-reserva" data-dia="Lunes" data-bloque="{{ bloque.id_bloque }}" style="border-right: 1px solid var(--color-border) !important; border-bottom: 1px solid var(--color-border) !important; padding: var(--space-2); min-width: 140px; vertical-align: top; text-align: center;">
                     <div class="contenedor-celda-admin" style="display: flex; flex-direction: column; gap: var(--space-2);">
                         {% for res in reservas %}
                             {% if rol == 'administrador' or rol == 'secretario_academico' or res.nombre_profesor == nombre %}
                                 {% if res.dia_semana == 'Lunes' and res.id_bloque_id == bloque.id_bloque %}
-                                    <div class="ramo-minimizada" style="background-color: {{ res.color_hex }}; --ramo-color: {{ res.color_hex }};"
+                                    <div class="ramo-minimizada"
+                                        style="background-color: {{ res.color_hex }}; color: {{ res.color_text|default:'#FFFFFF' }}; border-color: {{ res.color_border|default:res.color_hex }}; --ramo-color: {{ res.color_hex }};"
                                         data-malla="{{ res.malla_id }}"
+                                        data-sala="{{ res.id_sala.id_sala }}"
+                                        data-asignacion-id="{{ res.id_asignacion }}"
                                         onclick="verDetalleReserva('{{ res.id_asignacion }}', '{{ res.nombre_curso }}', '{{ res.nombre_profesor }}', '{{ res.id_sala.nombre_sala }}', '{{ res.id_profesor_asignado_id }}', '{{ res.id_sala.tipo_sala }}', '{{ res.id_sala.capacidad }}')">
                                         <strong>{{ res.nombre_curso }}</strong>
                                         <small>{{ res.nombre_profesor }}</small>
@@ -38,13 +41,15 @@
                     {% include "salas_app/boton.html" with dia="Lunes" bloque=bloque %}
                 </td>
 
-                <td class="celda-reserva" data-dia="Martes" data-bloque="{{ bloque.id_bloque }}" style="border-color: var(--color-border); padding: var(--space-2); min-width: 140px; vertical-align: top;">
+                <td class="celda-reserva" data-dia="Martes" data-bloque="{{ bloque.id_bloque }}" style="border-right: 1px solid var(--color-border) !important; border-bottom: 1px solid var(--color-border) !important; padding: var(--space-2); min-width: 140px; vertical-align: top; text-align: center;">
                     <div class="contenedor-celda-admin" style="display: flex; flex-direction: column; gap: var(--space-2);">
                         {% for res in reservas %}
                             {% if rol == 'administrador' or rol == 'secretario_academico' or res.nombre_profesor == nombre %}
                                 {% if res.dia_semana == 'Martes' and res.id_bloque_id == bloque.id_bloque %}
-                                    <div class="ramo-minimizada" style="background-color: {{ res.color_hex }}; --ramo-color: {{ res.color_hex }};"
+                                    <div class="ramo-minimizada" style="background-color: {{ res.color_hex }}; color: {{ res.color_text|default:'#FFFFFF' }}; border-color: {{ res.color_border|default:res.color_hex }}; --ramo-color: {{ res.color_hex }};"
                                         data-malla="{{ res.malla_id }}"
+                                        data-sala="{{ res.id_sala.id_sala }}"
+                                        data-asignacion-id="{{ res.id_asignacion }}"
                                         onclick="verDetalleReserva('{{ res.id_asignacion }}', '{{ res.nombre_curso }}', '{{ res.nombre_profesor }}', '{{ res.id_sala.nombre_sala }}', '{{ res.id_profesor_asignado_id }}', '{{ res.id_sala.tipo_sala }}', '{{ res.id_sala.capacidad }}')">
                                         <strong>{{ res.nombre_curso }}</strong>
                                         <small>{{ res.nombre_profesor }}</small>
@@ -56,13 +61,15 @@
                     {% include "salas_app/boton.html" with dia="Martes" bloque=bloque %}
                 </td>
 
-                <td class="celda-reserva" data-dia="Miércoles" data-bloque="{{ bloque.id_bloque }}" style="border-color: var(--color-border); padding: var(--space-2); min-width: 140px; vertical-align: top;">
+                <td class="celda-reserva" data-dia="Miércoles" data-bloque="{{ bloque.id_bloque }}" style="border-right: 1px solid var(--color-border) !important; border-bottom: 1px solid var(--color-border) !important; padding: var(--space-2); min-width: 140px; vertical-align: top; text-align: center;">
                     <div class="contenedor-celda-admin" style="display: flex; flex-direction: column; gap: var(--space-2);">
                         {% for res in reservas %}
                             {% if rol == 'administrador' or rol == 'secretario_academico' or res.nombre_profesor == nombre %}
                                 {% if res.dia_semana == 'Miércoles' and res.id_bloque_id == bloque.id_bloque %}
-                                    <div class="ramo-minimizada" style="background-color: {{ res.color_hex }}; --ramo-color: {{ res.color_hex }};"
+                                    <div class="ramo-minimizada" style="background-color: {{ res.color_hex }}; color: {{ res.color_text|default:'#FFFFFF' }}; border-color: {{ res.color_border|default:res.color_hex }}; --ramo-color: {{ res.color_hex }};"
                                         data-malla="{{ res.malla_id }}"
+                                        data-sala="{{ res.id_sala.id_sala }}"
+                                        data-asignacion-id="{{ res.id_asignacion }}"
                                         onclick="verDetalleReserva('{{ res.id_asignacion }}', '{{ res.nombre_curso }}', '{{ res.nombre_profesor }}', '{{ res.id_sala.nombre_sala }}', '{{ res.id_profesor_asignado_id }}', '{{ res.id_sala.tipo_sala }}', '{{ res.id_sala.capacidad }}')">
                                         <strong>{{ res.nombre_curso }}</strong>
                                         <small>{{ res.nombre_profesor }}</small>
@@ -74,13 +81,15 @@
                     {% include "salas_app/boton.html" with dia="Miércoles" bloque=bloque %}
                 </td>
 
-                <td class="celda-reserva" data-dia="Jueves" data-bloque="{{ bloque.id_bloque }}" style="border-color: var(--color-border); padding: var(--space-2); min-width: 140px; vertical-align: top;">
+                <td class="celda-reserva" data-dia="Jueves" data-bloque="{{ bloque.id_bloque }}" style="border-right: 1px solid var(--color-border) !important; border-bottom: 1px solid var(--color-border) !important; padding: var(--space-2); min-width: 140px; vertical-align: top; text-align: center;">
                     <div class="contenedor-celda-admin" style="display: flex; flex-direction: column; gap: var(--space-2);">
                         {% for res in reservas %}
                             {% if rol == 'administrador' or rol == 'secretario_academico' or res.nombre_profesor == nombre %}
                                 {% if res.dia_semana == 'Jueves' and res.id_bloque_id == bloque.id_bloque %}
-                                    <div class="ramo-minimizada" style="background-color: {{ res.color_hex }}; --ramo-color: {{ res.color_hex }};"
+                                    <div class="ramo-minimizada" style="background-color: {{ res.color_hex }}; color: {{ res.color_text|default:'#FFFFFF' }}; border-color: {{ res.color_border|default:res.color_hex }}; --ramo-color: {{ res.color_hex }};"
                                         data-malla="{{ res.malla_id }}"
+                                        data-sala="{{ res.id_sala.id_sala }}"
+                                        data-asignacion-id="{{ res.id_asignacion }}"
                                         onclick="verDetalleReserva('{{ res.id_asignacion }}', '{{ res.nombre_curso }}', '{{ res.nombre_profesor }}', '{{ res.id_sala.nombre_sala }}', '{{ res.id_profesor_asignado_id }}', '{{ res.id_sala.tipo_sala }}', '{{ res.id_sala.capacidad }}')">
                                         <strong>{{ res.nombre_curso }}</strong>
                                         <small>{{ res.nombre_profesor }}</small>
@@ -92,13 +101,15 @@
                     {% include "salas_app/boton.html" with dia="Jueves" bloque=bloque %}
                 </td>
 
-                <td class="celda-reserva" data-dia="Viernes" data-bloque="{{ bloque.id_bloque }}" style="border-color: var(--color-border); padding: var(--space-2); min-width: 140px; vertical-align: top;">
+                <td class="celda-reserva" data-dia="Viernes" data-bloque="{{ bloque.id_bloque }}" style="border-right: 1px solid var(--color-border) !important; border-bottom: 1px solid var(--color-border) !important; padding: var(--space-2); min-width: 140px; vertical-align: top; text-align: center;">
                     <div class="contenedor-celda-admin" style="display: flex; flex-direction: column; gap: var(--space-2);">
                         {% for res in reservas %}
                             {% if rol == 'administrador' or rol == 'secretario_academico' or res.nombre_profesor == nombre %}
                                 {% if res.dia_semana == 'Viernes' and res.id_bloque_id == bloque.id_bloque %}
-                                    <div class="ramo-minimizada" style="background-color: {{ res.color_hex }}; --ramo-color: {{ res.color_hex }};"
+                                    <div class="ramo-minimizada" style="background-color: {{ res.color_hex }}; color: {{ res.color_text|default:'#FFFFFF' }}; border-color: {{ res.color_border|default:res.color_hex }}; --ramo-color: {{ res.color_hex }};"
                                         data-malla="{{ res.malla_id }}"
+                                        data-sala="{{ res.id_sala.id_sala }}"
+                                        data-asignacion-id="{{ res.id_asignacion }}"
                                         onclick="verDetalleReserva('{{ res.id_asignacion }}', '{{ res.nombre_curso }}', '{{ res.nombre_profesor }}', '{{ res.id_sala.nombre_sala }}', '{{ res.id_profesor_asignado_id }}', '{{ res.id_sala.tipo_sala }}', '{{ res.id_sala.capacidad }}')">
                                         <strong>{{ res.nombre_curso }}</strong>
                                         <small>{{ res.nombre_profesor }}</small>
@@ -110,13 +121,15 @@
                     {% include "salas_app/boton.html" with dia="Viernes" bloque=bloque %}
                 </td>
 
-                <td class="celda-reserva" data-dia="Sábado" data-bloque="{{ bloque.id_bloque }}" style="border-color: var(--color-border); padding: var(--space-2); min-width: 140px; vertical-align: top;">
+                <td class="celda-reserva" data-dia="Sábado" data-bloque="{{ bloque.id_bloque }}" style="border-bottom: 1px solid var(--color-border) !important; padding: var(--space-2); min-width: 140px; vertical-align: top; text-align: center;">
                     <div class="contenedor-celda-admin" style="display: flex; flex-direction: column; gap: var(--space-2);">
                         {% for res in reservas %}
                             {% if rol == 'administrador' or rol == 'secretario_academico' or res.nombre_profesor == nombre %}
                                 {% if res.dia_semana == 'Sábado' and res.id_bloque_id == bloque.id_bloque %}
-                                    <div class="ramo-minimizada" style="background-color: {{ res.color_hex }}; --ramo-color: {{ res.color_hex }};"
+                                    <div class="ramo-minimizada" style="background-color: {{ res.color_hex }}; color: {{ res.color_text|default:'#FFFFFF' }}; border-color: {{ res.color_border|default:res.color_hex }}; --ramo-color: {{ res.color_hex }};"
                                         data-malla="{{ res.malla_id }}"
+                                        data-sala="{{ res.id_sala.id_sala }}"
+                                        data-asignacion-id="{{ res.id_asignacion }}"
                                         onclick="verDetalleReserva('{{ res.id_asignacion }}', '{{ res.nombre_curso }}', '{{ res.nombre_profesor }}', '{{ res.id_sala.nombre_sala }}', '{{ res.id_profesor_asignado_id }}', '{{ res.id_sala.tipo_sala }}', '{{ res.id_sala.capacidad }}')">
                                         <strong>{{ res.nombre_curso }}</strong>
                                         <small>{{ res.nombre_profesor }}</small>

@@ -1,5 +1,6 @@
-{# Hojas de Trabajo / Niveles / Mallas (Solo Admin/Secretario) #}
-{% if rol|lower == 'administrador' or rol|lower == 'secretario_academico' %}
+{# Hojas de Trabajo / Niveles / Mallas (ADMIN + SECRETARIO, y NO en vista "solo sala") #}
+{% if rol == 'administrador' or rol == 'secretario_academico' %}
+    {% if not es_vista_solo_sala %}
 <div class="d-flex align-items-center flex-wrap gap-3 mb-4 p-3" style="background: var(--color-surface-elevated); border: 1px solid var(--color-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm);">
     <div class="fw-semibold text-muted small text-uppercase" style="color: var(--color-text-muted); letter-spacing: 0.05em;">Hojas de Trabajo (Niveles/Mallas):</div>
 
@@ -12,6 +13,7 @@
             {{ semestre.nombre }}
             </a>
 
+            {% if rol == 'administrador' %}
             <form method="POST" action="{% url 'eliminar_hoja' %}" style="display:inline;">
                 {% csrf_token %}
                 <input type="hidden" name="nombre_hoja" value="{{ semestre.id }}">
@@ -19,12 +21,16 @@
                     <i class="bi bi-trash"></i>
                 </button>
             </form>
+            {% endif %}
         </div>
         {% endfor %}
 
+        {% if rol == 'administrador' %}
         <button class="btn btn-outline-primary btn-sm rounded-pill px-4 ms-1" data-bs-toggle="modal" data-bs-target="#modalGestionAnioSemestre" style="padding: var(--space-2) var(--space-4); font-size: var(--text-sm); font-weight: 500;">
             <i class="bi bi-plus me-1"></i> Nueva Hoja de Malla
         </button>
+        {% endif %}
     </div>
 </div>
+    {% endif %}
 {% endif %}

@@ -32,6 +32,7 @@ urlpatterns = [
     path('reservar-admin/', views.crear_reserva_administrativa, name='crear_reserva_admin'),
     path('eliminar/<int:id_reserva>/', views.eliminar_reserva, name='eliminar_reserva'),
     path('editar-reserva/<int:id_reserva>/', views.editar_reserva, name='editar_reserva'),
+    path('horario/mover-asignacion/', views.mover_asignacion, name='mover_asignacion'),
 
     # GESTIÓN AÑO/SEMESTRE UNIFICADA (reemplaza crear-anio + crear-semestre)
     path('gestionar-anio-semestre/', views.gestionar_anio_semestre, name='gestionar_anio_semestre'),

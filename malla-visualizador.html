@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visualizador de Malla Curricular — Grafo + Tabla tipo Excel</title>
+<style>
+/* ═══════════════════════════════════════════════════════════════════════════
+   FIX 3 — "las letras no se ven por el fondo"
+   Regla aplicada en TODO el archivo: ningún texto va directo sobre el fondo
+   o sobre una imagen. Cada texto vive sobre una superficie sólida y opaca,
+   con contraste suficiente (AA). No se usan transparencias bajo texto.
+   ═══════════════════════════════════════════════════════════════════════════ */
+:root{
+  --bg:#eef2f7;
+  --surface:#ffffff;
+  --ink:#0f172a;          /* texto principal: casi negro, sobre superficies claras */
+  --muted:#475569;        /* texto secundario: gris oscuro, nunca gris claro       */
+  --line:#dbe2ea;
+  --accent:#2563eb;
+  --dark:#0f172a;
+  --radius:12px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  background:var(--bg);
+  color:var(--ink);
+  font-size:clamp(15px,2.5vw,16px);
+  line-height:1.45;
+}
+
+/* ── Cabecera ─────────────────────────────────────────────────────────── */
+.topbar{
+  background:var(--dark);
+  color:#ffffff;
+  padding:16px clamp(14px,3vw,28px);
+}
+.topbar h1{
+  margin:0 0 4px;
+  font-size:clamp(1.15rem,4vw,1.6rem);
+  letter-spacing:.2px;
+}
+.topbar .sub{
+  margin:0;
+  color:#cbd5e1;
+  font-size:clamp(12px,2.6vw,13.5px);
+}
+.topbar .sub code{
+  background:#1e293b;color:#fbbf24;
+  padding:1px 6px;border-radius:6px;font-size:.92em;
+}
+.badge{
+  display:inline-block;background:#1d4ed8;color:#fff;border-radius:999px;
+  font-size:11px;font-weight:700;padding:3px 10px;margin-left:8px;vertical-align:middle;
+  letter-spacing:.4px;
+}
+.tabs{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.tab{
+  border:1px solid #334155;background:#1e293b;color:#e2e8f0;
+  padding:9px 16px;border-radius:10px;cursor:pointer;font-weight:600;
+  font-size:clamp(13px,2.8vw,14px);
+}
+.tab.active{background:#2563eb;border-color:#2563eb;color:#fff}
+.tab:hover{border-color:#60a5fa}
+
+/* ── Contenedor general ───────────────────────────────────────────────── */
+main{max-width:1400px;margin:0 auto;padding:clamp(12px,3vw,24px)}
+.view{display:none}
+.view.active{display:block}
+
+/* ── Barra de herramientas ────────────────────────────────────────────── */
+.toolbar{
+  display:flex;gap:10px;align-items:center;flex-wrap:wrap;
+  margin-bottom:12px;
+}
+.toolbar input[type="search"],.toolbar select{
+  padding:9px 12px;border:1px solid var(--line);border-radius:10px;
+  background:var(--surface);color:var(--ink);font-size:14px;
+}
+.toolbar input[type="search"]{flex:1 1 220px;max-width:340px}
+.toolbar select{max-width:190px}
+.btn{
+  padding:9px 14px;border-radius:10px;border:1px solid var(--accent);
+  background:var(--accent);color:#fff;font-weight:600;cursor:pointer;font-size:14px;
+}
+.btn:hover{background:#1d4ed8}
+
+/* Leyenda de áreas: chips sólidos con texto oscuro (contraste AA) */
+.legend{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.chip{
+  display:inline-block;border-radius:999px;padding:3px 10px;
+  font-size:12px;font-weight:600;white-space:nowrap;
+}
+.summary{
+  background:var(--surface);border:1px solid var(--line);border-radius:10px;
+  padding:8px 14px;font-size:13.5px;font-weight:600;color:var(--ink);
+}
+.summary b{color:var(--accent)}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   FIX 1 — "las flechas al scrollear te siguen"
+   Causa típica: el SVG de las flechas estaba FUERA del contenedor que
+   scrollea (position:fixed o en la página), con coordenadas de pantalla.
+   Al scrollear, el contenido se mueve pero las flechas quedan pegadas a la
+   ventana → "te siguen".
+
+   Solución aplicada aquí:
+   • #gridScroll es el ÚNICO elemento que scrollea.
+   • #gridContent (position:relative) contiene el SVG y las tarjetas JUNTOS.
+   • Las flechas se dibujan en coordenadas relativas al contenido
+     (rect de la tarjeta − rect del contenido), NO de la ventana.
+   • El SVG NO se redibuja al scrollear: al vivir dentro del lienzo, se
+     mueve solo, exactamente igual que las tarjetas.
+   ═══════════════════════════════════════════════════════════════════════════ */
+#gridScroll{
+  overflow:auto;               /* scroll horizontal y vertical en un solo lugar */
+  max-height:72vh;
+  border:1px solid var(--line);
+  border-radius:var(--radius);
+  background:#f8fafc;
+}
+#gridContent{
+  position:relative;           /* referencia de coordenadas del SVG */
+  padding:18px;
+  width:max-content;           /* crece con las columnas de la malla */
+  min-width:100%;
+}
+#svgArrows{
+  position:absolute;top:0;left:0;
+  pointer-events:none;         /* los clics atraviesan el SVG hacia las tarjetas */
+  z-index:1;
+}
+.edge{fill:none;stroke:#94a3b8;stroke-width:2;opacity:.9}
+.edge-sel{stroke:#2563eb;stroke-width:3;opacity:1}
+
+/* ── FIX 2 — "se ven todas desordenadas" ────────────────────────────────
+   La malla se ordena en columnas fijas: UNA columna por semestre, siempre
+   en orden 1..N, con anchos iguales y tarjetas del mismo tamaño mínimo.
+   Nada de posicionamiento absoluto de tarjetas.                          */
+#mallaGrid{display:flex;gap:14px;align-items:flex-start;width:max-content;min-width:100%}
+.col{flex:1 0 236px;display:flex;flex-direction:column;gap:10px}
+.colh{
+  background:var(--dark);color:#fff;border-radius:10px;
+  padding:8px 10px;text-align:center;font-weight:700;font-size:14px;
+}
+.colh small{display:block;font-weight:500;color:#cbd5e1;font-size:11.5px}
+
+.card{
+  background:var(--surface);            /* tarjeta OPACA: el fondo nunca se ve a través */
+  border:1px solid var(--line);
+  border-left:5px solid var(--ink);
+  border-radius:10px;
+  padding:10px 12px;
+  cursor:pointer;
+  position:relative;z-index:2;          /* las tarjetas quedan sobre el SVG */
+  transition:box-shadow .15s;
+}
+.card:hover{box-shadow:0 4px 14px rgba(15,23,42,.14)}
+.card.hl{outline:3px solid var(--accent);outline-offset:1px}
+.card.dim{opacity:.22;filter:grayscale(.8)}   /* solo opacidad: NO mueve el layout */
+.card .titulo{font-weight:700;font-size:13.5px;color:var(--ink)}
+.card .codigo{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;color:var(--muted);margin-bottom:6px}
+.card .chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
+.card .chips .chip{font-size:11px;padding:2px 8px}
+.pre{
+  margin-top:7px;font-size:11.5px;color:var(--muted);
+  border-top:1px dashed var(--line);padding-top:6px;
+}
+.pre .chip{font-size:10.5px;padding:1px 7px;background:#f1f5f9;color:#334155;border:1px solid #cbd5e1}
+
+/* Estados (borde izquierdo de la tarjeta + punto) */
+.st-pendiente{border-left-color:#94a3b8}
+.st-encurso  {border-left-color:#d97706}
+.st-aprobado {border-left-color:#16a34a}
+.st-reprobado{border-left-color:#dc2626}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:middle}
+.estado-chip{
+  display:inline-flex;align-items:center;border-radius:999px;padding:2px 9px;
+  font-size:11px;font-weight:700;cursor:pointer;user-select:none;border:1px solid transparent;
+}
+.estado-chip:hover{filter:brightness(.95)}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   FIX 3 (bis) — Vista tabla: cabecera oscura sólida con texto blanco,
+   celdas opacas, zebra suave. Nada de texto sobre fondo con transparencia.
+   ═══════════════════════════════════════════════════════════════════════════ */
+.table-wrap{
+  /* Caja con scroll propio (tipo hoja de cálculo): la cabecera se pega al
+     SCROLL DE ESTA CAJA. Un overflow-x:auto en un ancestro rompe el sticky
+     respecto a la página, así que la tabla scrollea aquí dentro en ambos
+     ejes y thead th (position:sticky) queda fija en la parte superior.    */
+  overflow:auto;
+  max-height:70vh;
+  border:1px solid var(--line);
+  border-radius:var(--radius);
+  background:var(--surface);
+}
+/* border-collapse:separate es REQUERIDO para que position:sticky funcione
+   en thead th (con collapse, Chrome no pega la cabecera al scrollear).    */
+table{border-collapse:separate;border-spacing:0;width:100%;min-width:820px;font-size:13.5px}
+thead th{
+  position:sticky;top:0;z-index:3;
+  background:var(--dark);color:#fff;text-align:left;
+  padding:10px 12px;font-size:12.5px;letter-spacing:.3px;white-space:nowrap;
+  cursor:pointer;user-select:none;
+  border-bottom:2px solid #334155;
+}
+thead th:hover{background:#1e293b}
+thead th .flecha{color:#fbbf24;margin-left:4px}
+tbody td{padding:8px 12px;border-top:1px solid var(--line);vertical-align:middle}
+tbody tr:nth-child(odd) td{background:#ffffff}
+tbody tr:nth-child(even) td{background:#f6f9fc}
+td.c-sticky,th.c-sticky{position:sticky;left:0;z-index:2}
+th.c-sticky{z-index:4}
+td.c-sticky{font-family:ui-monospace,Consolas,monospace;font-weight:700;font-size:12.5px}
+td .chip{font-size:11.5px}
+td .pre-mini{color:var(--muted);font-size:12px}
+tr.row-hl td{background:#eff6ff !important}
+
+.hint{
+  margin:10px 2px 0;font-size:12.5px;color:var(--muted);
+}
+footer{padding:6px clamp(14px,3vw,28px) 28px}
+details{
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+  padding:14px 18px;max-width:1400px;margin:0 auto;
+}
+details summary{font-weight:700;cursor:pointer;color:var(--ink)}
+details ul{margin:10px 0 4px;padding-left:20px;color:#334155;font-size:14px}
+details li{margin-bottom:7px}
+details b{color:var(--accent)}
+@media (max-width:640px){
+  #gridScroll{max-height:64vh}
+  .toolbar input[type="search"]{max-width:100%}
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <h1>🗂️ Visualizador de Malla Curricular <span class="badge">PLANTILLA DEMO</span></h1>
+  <p class="sub">Datos de <b>ejemplo</b> — reemplaza el bloque <code>const ASIGNATURAS = [...]</code> del código por los datos de tu malla. Corrige: flechas al scrollear · desorden · texto invisible sobre el fondo · «0 pre».</p>
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-view="grafo" type="button">🗺️ Vista Malla (grafo con flechas)</button>
+    <button class="tab" data-view="tabla" type="button">📊 Vista Tabla (tipo Excel)</button>
+  </nav>
+</header>
+
+<main>
+  <!-- ══════════ VISTA GRAFO ══════════ -->
+  <section id="view-grafo" class="view active">
+    <div class="toolbar">
+      <input type="search" id="buscar-grafo" placeholder="🔎 Buscar asignatura o código…">
+      <div class="legend" id="leyenda"></div>
+      <div class="summary" id="resumen"></div>
+    </div>
+
+    <!-- #gridScroll es el ÚNICO contenedor que scrollea -->
+    <div id="gridScroll">
+      <!-- #gridContent contiene el SVG de flechas Y las tarjetas: se mueven juntos -->
+      <div id="gridContent">
+        <svg id="svgArrows" xmlns="http://www.w3.org/2000/svg"></svg>
+        <div id="mallaGrid"></div>
+      </div>
+    </div>
+    <p class="hint">💡 Scrollea libremente (rueda, Shift+rueda o arrastrando): las flechas viven <b>dentro del mismo lienzo</b> que las tarjetas, así que se mueven con ellas y no «te siguen». Haz clic en una asignatura para resaltar su <b>cadena completa</b> de prerrequisitos. El chip de estado (Pendiente / En curso…) cambia con un clic.</p>
+  </section>
+
+  <!-- ══════════ VISTA TABLA ══════════ -->
+  <section id="view-tabla" class="view">
+    <div class="toolbar">
+      <input type="search" id="buscar-tabla" placeholder="🔎 Filtrar en cualquier columna…">
+      <select id="filtro-estado">
+        <option value="">Estado: todos</option>
+        <option value="pendiente">Pendiente</option>
+        <option value="encurso">En curso</option>
+        <option value="aprobado">Aprobado</option>
+        <option value="reprobado">Reprobado</option>
+      </select>
+      <button class="btn" id="btn-csv" type="button">⬇️ Exportar CSV (abrir en Excel)</button>
+    </div>
+    <div class="table-wrap">
+      <table id="tabla">
+        <thead>
+          <tr>
+            <th class="c-sticky" data-key="codigo">Código<span class="flecha"></span></th>
+            <th data-key="nombre">Asignatura<span class="flecha"></span></th>
+            <th data-key="semestre">Sem.<span class="flecha"></span></th>
+            <th data-key="creditos">Créd.<span class="flecha"></span></th>
+            <th data-key="area">Área<span class="flecha"></span></th>
+            <th data-key="prereqs">Prerrequisitos<span class="flecha"></span></th>
+            <th data-key="estado">Estado (clic para cambiar)<span class="flecha"></span></th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="hint">💡 Haz clic en los títulos de columna para ordenar. El chip de estado cambia al hacer clic (Pendiente → En curso → Aprobado → Reprobado). «Exportar CSV» genera un archivo que Excel abre directamente (UTF-8 con BOM, separador «;»).</p>
+  </section>
+</main>
+
+<footer>
+  <details open>
+    <summary>🛠️ Qué corrige esta plantilla y cómo usarla con tus datos</summary>
+    <ul>
+      <li><b>Flechas que «te siguen» al scrollear:</b> el SVG de flechas ahora vive <b>dentro</b> del contenedor que scrollea, en coordenadas relativas al contenido. No se redibuja al scrollear; se mueve con las tarjetas.</li>
+      <li><b>Malla desordenada:</b> columnas fijas — una por semestre, en orden, con ancho mínimo igual para todas y tarjetas alineadas arriba. Sin posicionamiento absoluto.</li>
+      <li><b>Letras invisibles por el fondo:</b> todo el texto va sobre superficies sólidas y opacas (tarjetas blancas, cabecera azul oscuro, chips con fondo pleno y texto oscuro/claro con contraste AA). Nunca texto directo sobre el fondo.</li>
+      <li><b>«0 pre»:</b> el contador solo se muestra cuando hay prerrequisitos; si no tiene, la tarjeta muestra <i>«Sin prerrequisitos»</i> en vez de un «0» engañoso.</li>
+      <li><b>Extra:</b> búsqueda con resaltado, cadena de prerrequisitos al hacer clic, resumen de avance (aprobadas / créditos), vista tabla con orden y filtros, y exportación CSV para Excel.</li>
+      <li><b>Para usar TU malla:</b> abre este archivo con el bloc de notas, busca <code>const ASIGNATURAS = [...]</code> (viene marcado con un cartel en el código) y reemplaza el arreglo por tus asignaturas: <code>{codigo, nombre, semestre, creditos, area, prereqs:[...], estado}</code>. Guarda y abre en el navegador.</li>
+    </ul>
+  </details>
+</footer>
+
+<script>
+"use strict";
+
+/* ╔══════════════════════════════════════════════════════════════════════╗
+   ║  ⚠️ DATOS DE EJEMPLO (INVENTADOS SOLO PARA LA DEMO)                  ║
+   ║  Reemplaza este bloque completo por los datos de TU malla.           ║
+   ║  Campos: codigo, nombre, semestre, creditos, area, prereqs, estado   ║
+   ║  estados válidos: pendiente | encurso | aprobado | reprobado         ║
+   ╚══════════════════════════════════════════════════════════════════════╝ */
+const ASIGNATURAS = [
+  {codigo:"MAT-101",  nombre:"Matemática I",                    semestre:1, creditos:5, area:"Ciencias Básicas",         prereqs:[],                estado:"aprobado"},
+  {codigo:"PRG-101",  nombre:"Programación I",                  semestre:1, creditos:6, area:"Programación",             prereqs:[],                estado:"aprobado"},
+  {codigo:"INF-100",  nombre:"Introducción a la Ingeniería",    semestre:1, creditos:2, area:"Gestión & Habilidades",    prereqs:[],                estado:"aprobado"},
+  {codigo:"ING-101",  nombre:"Inglés I",                        semestre:1, creditos:2, area:"Gestión & Habilidades",    prereqs:[],                estado:"aprobado"},
+
+  {codigo:"MAT-102",  nombre:"Matemática II",                   semestre:2, creditos:5, area:"Ciencias Básicas",         prereqs:["MAT-101"],       estado:"aprobado"},
+  {codigo:"FIS-101",  nombre:"Física I",                        semestre:2, creditos:4, area:"Ciencias Básicas",         prereqs:["MAT-101"],       estado:"aprobado"},
+  {codigo:"PRG-102",  nombre:"Programación II",                 semestre:2, creditos:6, area:"Programación",             prereqs:["PRG-101"],       estado:"aprobado"},
+  {codigo:"BD-101",   nombre:"Fundamentos de Bases de Datos",   semestre:2, creditos:4, area:"Datos & IA",               prereqs:["PRG-101"],       estado:"aprobado"},
+  {codigo:"ING-102",  nombre:"Inglés II",                       semestre:2, creditos:2, area:"Gestión & Habilidades",    prereqs:["ING-101"],       estado:"aprobado"},
+
+  {codigo:"MAT-201",  nombre:"Matemática III",                  semestre:3, creditos:5, area:"Ciencias Básicas",         prereqs:["MAT-102"],       estado:"encurso"},
+  {codigo:"ESTR-201", nombre:"Estructuras de Datos",            semestre:3, creditos:5, area:"Programación",             prereqs:["PRG-102","MAT-102"], estado:"encurso"},
+  {codigo:"SO-201",   nombre:"Sistemas Operativos",             semestre:3, creditos:4, area:"Redes & Cloud",            prereqs:["PRG-102"],       estado:"encurso"},
+  {codigo:"BD-201",   nombre:"Bases de Datos Avanzadas",        semestre:3, creditos:4, area:"Datos & IA",               prereqs:["BD-101"],        estado:"encurso"},
+  {codigo:"RED-201",  nombre:"Redes de Datos",                  semestre:3, creditos:4, area:"Redes & Cloud",            prereqs:["FIS-101"],       estado:"encurso"},
+
+  {codigo:"ADS-201",  nombre:"Análisis y Diseño de Sistemas",   semestre:4, creditos:4, area:"Desarrollo de Software",   prereqs:["ESTR-201"],      estado:"pendiente"},
+  {codigo:"WEB-201",  nombre:"Desarrollo Web Full Stack",       semestre:4, creditos:5, area:"Desarrollo de Software",   prereqs:["ESTR-201","BD-201"], estado:"pendiente"},
+  {codigo:"SEG-201",  nombre:"Seguridad Informática",           semestre:4, creditos:4, area:"Redes & Cloud",            prereqs:["RED-201","SO-201"],  estado:"pendiente"},
+  {codigo:"EST-201",  nombre:"Estadística",                     semestre:4, creditos:4, area:"Ciencias Básicas",         prereqs:["MAT-201"],       estado:"pendiente"},
+  {codigo:"GPR-201",  nombre:"Gestión de Proyectos",            semestre:4, creditos:3, area:"Gestión & Habilidades",    prereqs:["INF-100"],       estado:"pendiente"},
+
+  {codigo:"MOB-301",  nombre:"Desarrollo Móvil",                semestre:5, creditos:5, area:"Desarrollo de Software",   prereqs:["WEB-201"],       estado:"pendiente"},
+  {codigo:"MIN-301",  nombre:"Minería de Datos",                semestre:5, creditos:4, area:"Datos & IA",               prereqs:["EST-201","BD-201"], estado:"pendiente"},
+  {codigo:"IA-301",   nombre:"Inteligencia Artificial",         semestre:5, creditos:5, area:"Datos & IA",               prereqs:["EST-201","ESTR-201"], estado:"pendiente"},
+  {codigo:"CLD-301",  nombre:"Computación en la Nube",          semestre:5, creditos:4, area:"Redes & Cloud",            prereqs:["SO-201","RED-201"],  estado:"pendiente"},
+  {codigo:"ELE-301",  nombre:"Optativo I",                      semestre:5, creditos:3, area:"Optativos",                prereqs:[],                estado:"pendiente"},
+
+  {codigo:"ARQ-301",  nombre:"Arquitectura de Software",        semestre:6, creditos:5, area:"Desarrollo de Software",   prereqs:["WEB-201"],       estado:"pendiente"},
+  {codigo:"ML-301",   nombre:"Machine Learning",                semestre:6, creditos:5, area:"Datos & IA",               prereqs:["IA-301"],        estado:"pendiente"},
+  {codigo:"DVP-301",  nombre:"Integración y Despliegue (DevOps)", semestre:6, creditos:3, area:"Redes & Cloud",          prereqs:["CLD-301"],       estado:"pendiente"},
+  {codigo:"SEG-301",  nombre:"Ciberseguridad Avanzada",         semestre:6, creditos:4, area:"Redes & Cloud",            prereqs:["SEG-201"],       estado:"pendiente"},
+  {codigo:"ELE-302",  nombre:"Optativo II",                     semestre:6, creditos:3, area:"Optativos",                prereqs:[],                estado:"pendiente"},
+
+  {codigo:"CAP-401",  nombre:"Proyecto de Titulación I",        semestre:7, creditos:6, area:"Gestión & Habilidades",    prereqs:["ARQ-301","GPR-201"], estado:"pendiente"},
+  {codigo:"BIG-401",  nombre:"Big Data",                        semestre:7, creditos:4, area:"Datos & IA",               prereqs:["ML-301","MIN-301"],  estado:"pendiente"},
+  {codigo:"UXR-401",  nombre:"Experiencia de Usuario",          semestre:7, creditos:3, area:"Desarrollo de Software",   prereqs:["WEB-201"],       estado:"pendiente"},
+  {codigo:"AUD-401",  nombre:"Auditoría de Sistemas",           semestre:7, creditos:3, area:"Gestión & Habilidades",    prereqs:["SEG-301"],       estado:"pendiente"},
+  {codigo:"ELE-401",  nombre:"Optativo III",                    semestre:7, creditos:3, area:"Optativos",                prereqs:[],                estado:"pendiente"},
+
+  {codigo:"CAP-402",  nombre:"Proyecto de Titulación II",       semestre:8, creditos:8, area:"Gestión & Habilidades",    prereqs:["CAP-401"],       estado:"pendiente"},
+  {codigo:"ETI-401",  nombre:"Ética Profesional",               semestre:8, creditos:2, area:"Gestión & Habilidades",    prereqs:[],                estado:"pendiente"},
+  {codigo:"EMP-401",  nombre:"Emprendimiento Tecnológico",      semestre:8, creditos:3, area:"Gestión & Habilidades",    prereqs:["CAP-401"],       estado:"pendiente"}
+];
+/* ╔════════ FIN DEL BLOQUE A REEMPLAZAR ════════╝ */
+
+/* ── Configuración de estados y colores ─────────────────────────────────── */
+const ESTADOS = {
+  pendiente : {label:"Pendiente", color:"#94a3b8", chipBg:"#e2e8f0", chipInk:"#334155"},
+  encurso   : {label:"En curso",  color:"#d97706", chipBg:"#fef3c7", chipInk:"#78350f"},
+  aprobado  : {label:"Aprobado",  color:"#16a34a", chipBg:"#dcfce7", chipInk:"#14532d"},
+  reprobado : {label:"Reprobado", color:"#dc2626", chipBg:"#fee2e2", chipInk:"#7f1d1d"}
+};
+const CICLO_ESTADO = ["pendiente","encurso","aprobado","reprobado"];
+
+const AREA_COLORES = {
+  "Ciencias Básicas"       : {bg:"#dbeafe", ink:"#1e3a8a"},
+  "Programación"           : {bg:"#dcfce7", ink:"#14532d"},
+  "Desarrollo de Software" : {bg:"#ffedd5", ink:"#7c2d12"},
+  "Datos & IA"             : {bg:"#ede9fe", ink:"#4c1d95"},
+  "Redes & Cloud"          : {bg:"#cffafe", ink:"#164e63"},
+  "Gestión & Habilidades"  : {bg:"#fce7f3", ink:"#831843"},
+  "Optativos"              : {bg:"#f1f5f9", ink:"#0f172a"}
+};
+const AREA_FALTANTE = [{bg:"#e0f2fe", ink:"#075985"},{bg:"#fef9c3", ink:"#713f12"}];
+
+/* ── Utilidades ─────────────────────────────────────────────────────────── */
+const $  = (sel) => document.querySelector(sel);
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function colorArea(area){
+  if (AREA_COLORES[area]) return AREA_COLORES[area];
+  let h = 0; for (const ch of String(area)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return AREA_FALTANTE[h % AREA_FALTANTE.length];
+}
+const byCode = {};
+ASIGNATURAS.forEach(a => { byCode[a.codigo] = a; });
+
+/* ── FIX 4 — «0 pre» ──────────────────────────────────────────────────────
+   Antes se pintaba «0 pre» / «Prerrequisitos: 0» aunque la asignatura no
+   tuviera prerrequisitos. Regla correcta:
+   • sin prerrequisitos  → texto «Sin prerrequisitos» (nunca un 0)
+   • con prerrequisitos  → chips con cada código (y solo entonces un conteo) */
+function htmlPrereqs(d){
+  const pre = d.prereqs || [];
+  if (pre.length === 0) return `<div class="pre">🚫 Sin prerrequisitos</div>`;
+  const chips = pre.map(p => `<span class="chip">${esc(p)}</span>`).join(" ");
+  return `<div class="pre">🔗 Prerrequisitos (${pre.length}): ${chips}</div>`;
+}
+
+function htmlEstadoChip(d){
+  const e = ESTADOS[d.estado] || ESTADOS.pendiente;
+  return `<span class="estado-chip" data-est="${d.estado}" data-cod="${esc(d.codigo)}"
+           style="background:${e.chipBg};color:${e.chipInk};border-color:${e.color}">
+           <span class="dot" style="background:${e.color}"></span>${e.label}</span>`;
+}
+
+/* ── Render de la vista grafo ───────────────────────────────────────────── */
+function renderGrafo(){
+  const semestres = [...new Set(ASIGNATURAS.map(a => a.semestre))].sort((x,y) => x - y);
+  const grid = $("#mallaGrid");
+  let html = "";
+  semestres.forEach(sem => {
+    const cursos = ASIGNATURAS.filter(a => a.semestre === sem)
+                              .sort((a,b) => a.codigo.localeCompare(b.codigo));
+    const cred = cursos.reduce((s,c) => s + (c.creditos || 0), 0);
+    html += `<div class="col">`;
+    html += `<div class="colh">Semestre ${sem}<small>${cursos.length} asignaturas · ${cred} créditos</small></div>`;
+    cursos.forEach(d => {
+      const e = ESTADOS[d.estado] || ESTADOS.pendiente;
+      const ar = colorArea(d.area);
+      html += `<div class="card st-${esc(d.estado)}" data-codigo="${esc(d.codigo)}" title="Clic: resaltar cadena de prerrequisitos">
+        <div class="titulo">${esc(d.nombre)}</div>
+        <div class="codigo">${esc(d.codigo)} · ${d.creditos} créd.</div>
+        <div class="chips">
+          <span class="chip" style="background:${ar.bg};color:${ar.ink}">${esc(d.area)}</span>
+          ${htmlEstadoChip(d)}
+        </div>
+        ${htmlPrereqs(d)}
+      </div>`;
+    });
+    html += `</div>`;
+  });
+  grid.innerHTML = html;
+
+  /* Leyenda de áreas */
+  const areas = [...new Set(ASIGNATURAS.map(a => a.area))].sort();
+  $("#leyenda").innerHTML = areas.map(a => {
+    const c = colorArea(a);
+    return `<span class="chip" style="background:${c.bg};color:${c.ink}">${esc(a)}</span>`;
+  }).join("");
+
+  actualizarResumen();
+}
+
+/* ── FIX 1 (núcleo) — dibujo de flechas en coordenadas del CONTENIDO ───── */
+function drawArrows(){
+  const content = $("#gridContent");
+  const svg = $("#svgArrows");
+  if (!$("#view-grafo").classList.contains("active")) return;
+
+  /* Medimos TODO respecto a #gridContent (no a la ventana).
+     Así el SVG (hijo absoluto de #gridContent) y las tarjetas comparten
+     el mismo origen de coordenadas y se desplazan juntos al scrollear.  */
+  const crect = content.getBoundingClientRect();
+  const W = Math.max(content.scrollWidth,  content.offsetWidth);
+  const H = Math.max(content.scrollHeight, content.offsetHeight);
+  svg.setAttribute("width",  W);
+  svg.setAttribute("height", H);
+  svg.style.width  = W + "px";
+  svg.style.height = H + "px";
+
+  let html = `<defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#64748b"/>
+    </marker>
+    <marker id="ahSel" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/>
+    </marker>
+  </defs>`;
+
+  const el = {};
+  ASIGNATURAS.forEach(d => {
+    const n = document.querySelector(`#mallaGrid [data-codigo="${CSS.escape(d.codigo)}"]`);
+    if (n) el[d.codigo] = n;
+  });
+
+  ASIGNATURAS.forEach(d => {
+    (d.prereqs || []).forEach(p => {
+      const a = el[p], b = el[d.codigo];
+      if (!a || !b) { console.warn("Prerrequisito sin tarjeta:", p, "→", d.codigo); return; }
+      const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+      const x1 = ra.right  - crect.left + 3;
+      const y1 = ra.top + ra.height / 2 - crect.top;
+      const x2 = rb.left   - crect.left - 5;
+      const y2 = rb.top + rb.height / 2 - crect.top;
+      const dx = Math.max(42, (x2 - x1) * 0.5);
+      html += `<path class="edge" data-from="${esc(p)}" data-to="${esc(d.codigo)}"
+        d="M${x1.toFixed(1)},${y1.toFixed(1)} C${(x1+dx).toFixed(1)},${y1.toFixed(1)} ${(x2-dx).toFixed(1)},${y2.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}"
+        marker-end="url(#ah)"/>`;
+    });
+  });
+  svg.innerHTML = html;
+}
+
+/* Cadena COMPLETA de prerrequisitos (recursiva): la asignatura + todos sus
+   prerrequisitos, los prerrequisitos de esos, etc. */
+function ancestros(cod){
+  const set = new Set([cod]);
+  const pila = [cod];
+  while (pila.length){
+    const cur = pila.pop();
+    ((byCode[cur] || {}).prereqs || []).forEach(p => {
+      if (!set.has(p)) { set.add(p); pila.push(p); }
+    });
+  }
+  return set;
+}
+
+/* Resaltado de cadena de prerrequisitos al hacer clic */
+let selCard = null;
+function clickCard(cod){
+  selCard = (selCard === cod) ? null : cod;
+  const cadena = selCard ? ancestros(cod) : null;
+  document.querySelectorAll("#mallaGrid .card").forEach(c => {
+    c.classList.toggle("hl", !!cadena && cadena.has(c.dataset.codigo));
+  });
+  document.querySelectorAll("#svgArrows .edge").forEach(pth => {
+    pth.classList.toggle("edge-sel", !!cadena && cadena.has(pth.dataset.from) && cadena.has(pth.dataset.to));
+    pth.setAttribute("marker-end", pth.classList.contains("edge-sel") ? "url(#ahSel)" : "url(#ah)");
+  });
+}
+
+/* ── Búsqueda en el grafo (solo atenúa: NO mueve el layout ni las flechas) */
+function buscarGrafo(q){
+  q = q.trim().toLowerCase();
+  document.querySelectorAll("#mallaGrid .card").forEach(c => {
+    const d = byCode[c.dataset.codigo];
+    const hit = !q || d.nombre.toLowerCase().includes(q) || d.codigo.toLowerCase().includes(q)
+                || (d.area || "").toLowerCase().includes(q);
+    c.classList.toggle("dim", !hit);
+    if (q && hit) c.classList.add("hl"); else if (!selCard) c.classList.remove("hl");
+  });
+}
+
+/* ── Resumen de avance ──────────────────────────────────────────────────── */
+function actualizarResumen(){
+  const total = ASIGNATURAS.length;
+  const credTot = ASIGNATURAS.reduce((s,a) => s + (a.creditos || 0), 0);
+  const apr = ASIGNATURAS.filter(a => a.estado === "aprobado");
+  const cur = ASIGNATURAS.filter(a => a.estado === "encurso");
+  const credApr = apr.reduce((s,a) => s + (a.creditos || 0), 0);
+  $("#resumen").innerHTML =
+    `✅ <b>${apr.length}/${total}</b> aprobadas · ⏳ ${cur.length} en curso · 🎓 <b>${credApr}/${credTot}</b> créditos`;
+}
+
+/* ── Render de la vista tabla ───────────────────────────────────────────── */
+let orden = {key:"semestre", dir:1, sec:"codigo"};
+function renderTabla(){
+  const q = $("#buscar-tabla").value.trim().toLowerCase();
+  const fe = $("#filtro-estado").value;
+  let filas = ASIGNATURAS.filter(d => {
+    if (fe && d.estado !== fe) return false;
+    if (!q) return true;
+    return [d.codigo, d.nombre, d.area, (d.prereqs||[]).join(" "), ESTADOS[d.estado].label, String(d.semestre), String(d.creditos)]
+      .join(" ").toLowerCase().includes(q);
+  });
+  const {key, dir} = orden;
+  filas.sort((a,b) => {
+    let va, vb;
+    if (key === "prereqs"){ va = (a.prereqs||[]).join(","); vb = (b.prereqs||[]).join(","); }
+    else if (key === "estado"){ va = ESTADOS[a.estado].label; vb = ESTADOS[b.estado].label; }
+    else { va = a[key]; vb = b[key]; }
+    const c = (typeof va === "number") ? va - vb : String(va).localeCompare(String(vb), "es");
+    return (c || String(a.codigo).localeCompare(String(b.codigo))) * dir;
+  });
+
+  const tb = $("#tabla tbody");
+  tb.innerHTML = filas.map(d => {
+    const ar = colorArea(d.area);
+    const pre = (d.prereqs || []);
+    return `<tr data-cod="${esc(d.codigo)}">
+      <td class="c-sticky">${esc(d.codigo)}</td>
+      <td><b>${esc(d.nombre)}</b></td>
+      <td style="text-align:center">${d.semestre}</td>
+      <td style="text-align:center">${d.creditos}</td>
+      <td><span class="chip" style="background:${ar.bg};color:${ar.ink}">${esc(d.area)}</span></td>
+      <td>${pre.length ? `<span class="pre-mini">${pre.map(esc).join(" + ")}</span>` : `<span class="pre-mini">Sin prerrequisitos</span>`}</td>
+      <td>${htmlEstadoChip(d)}</td>
+    </tr>`;
+  }).join("") || `<tr><td colspan="7" style="text-align:center;color:#475569;padding:18px">Sin resultados para «${esc(q)}»</td></tr>`;
+
+  document.querySelectorAll("#tabla thead th").forEach(th => {
+    th.querySelector(".flecha").textContent = th.dataset.key === orden.key ? (orden.dir === 1 ? "▲" : "▼") : "";
+  });
+}
+
+/* ── Cambio de estado (clic en el chip, en cualquiera de las dos vistas) ── */
+function cicloEstado(cod){
+  const d = byCode[cod];
+  if (!d) return;
+  const i = CICLO_ESTADO.indexOf(d.estado);
+  d.estado = CICLO_ESTADO[(i + 1) % CICLO_ESTADO.length];
+  renderGrafo();
+  renderTabla();
+  aplicarBusquedas();
+  drawArrows();                    /* el layout no cambia, pero re-gancho la cadena seleccionada */
+  if (selCard) clickCardRe(selCard);
+}
+function clickCardRe(cod){         /* restaura el resaltado tras re-render */
+  selCard = null; clickCard(cod);
+}
+
+function aplicarBusquedas(){
+  buscarGrafo($("#buscar-grafo").value);
+}
+
+/* ── Exportar CSV (Excel: UTF-8 con BOM y separador «;») ────────────────── */
+function exportarCSV(){
+  const cab = ["Código","Asignatura","Semestre","Créditos","Área","Prerrequisitos","Estado"];
+  const filas = [cab];
+  [...ASIGNATURAS].sort((a,b) => a.semestre - b.semestre || a.codigo.localeCompare(b.codigo))
+    .forEach(d => filas.push([
+      d.codigo, d.nombre, d.semestre, d.creditos, d.area,
+      (d.prereqs || []).join(" + "), ESTADOS[d.estado].label
+    ]));
+  const csv = "\uFEFF" + filas.map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(";")).join("\r\n");
+  const url = URL.createObjectURL(new Blob([csv], {type:"text/csv;charset=utf-8"}));
+  const a = document.createElement("a");
+  a.href = url; a.download = "malla-curricular.csv";
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+}
+
+/* ── Vistas (pestañas) ──────────────────────────────────────────────────── */
+function showView(v){
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.view === v));
+  document.querySelectorAll(".view").forEach(s => s.classList.toggle("active", s.id === "view-" + v));
+  if (v === "grafo") requestAnimationFrame(drawArrows);   /* al volver a visible, medir de nuevo */
+}
+
+/* ── Eventos ────────────────────────────────────────────────────────────── */
+document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => showView(t.dataset.view)));
+
+$("#mallaGrid").addEventListener("click", ev => {
+  const card = ev.target.closest(".card");
+  if (card && !ev.target.closest(".estado-chip")) clickCard(card.dataset.codigo);
+});
+$("#mallaGrid").addEventListener("click", ev => {
+  const chip = ev.target.closest(".estado-chip");
+  if (chip) cicloEstado(chip.dataset.cod);
+});
+$("#tabla tbody").addEventListener("click", ev => {
+  const chip = ev.target.closest(".estado-chip");
+  if (chip) cicloEstado(chip.dataset.cod);
+});
+
+$("#buscar-grafo").addEventListener("input", e => buscarGrafo(e.target.value));
+$("#buscar-tabla").addEventListener("input", renderTabla);
+$("#filtro-estado").addEventListener("change", renderTabla);
+$("#btn-csv").addEventListener("click", exportarCSV);
+
+document.querySelectorAll("#tabla thead th").forEach(th => {
+  th.addEventListener("click", () => {
+    const k = th.dataset.key;
+    if (orden.key === k) orden.dir *= -1; else orden = {key:k, dir:1};
+    renderTabla();
+  });
+});
+
+/* Re-dibujar SOLO al cambiar el tamaño de la ventana — nunca al scrollear */
+let rzT;
+window.addEventListener("resize", () => { clearTimeout(rzT); rzT = setTimeout(drawArrows, 150); });
+
+/* ── Inicio ─────────────────────────────────────────────────────────────── */
+renderGrafo();
+renderTabla();
+requestAnimationFrame(drawArrows);
+window.addEventListener("load", drawArrows);   /* por si una tipografía tarda y cambia medidas */
+</script>
+</body>
+</html>

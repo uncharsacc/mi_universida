@@ -4,6 +4,7 @@ from django.db import IntegrityError
 from django.contrib import messages
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST
 import json
 from django.db.models import Q
 import random
@@ -89,11 +90,11 @@ def home(request):
     # 1. Recuperamos datos de la sesión
     rol = str(request.session.get('usuario_rol', '')).lower()
     nombre_usuario = request.session.get('usuario_nombre')
-    usuario_id = request.session.get('usuario_id') 
+    usuario_id = request.session.get('usuario_id')
 
     # --- 1. LÓGICA DE JERARQUÍA FIJA ---
     lista_anios = AnioAcademico.objects.all().order_by('-anio')
-    
+
     # 1. Si no existen años, crearlos automáticamente
     if not AnioAcademico.objects.exists():
         anio_actual = datetime.now().year
@@ -113,13 +114,40 @@ def home(request):
         anio_con_pin = lista_anios.first()
 
     # --- DECISIÓN DE QUÉ VER ---
-    if rol == 'administrador' or rol == 'secretario_academico':
-        # El jefe puede navegar temporalmente con la URL ?anio_id=
+    # Admin puede ver horario de un profesor específico vía ?profesor_id=
+    # Secretario TAMBIÉN puede ver horarios de profesores (Gestión de Profesores)
+    profesor_id_url = request.GET.get("profesor_id")
+    profesor_nombre_filtro = None
+    es_vista_admin_profe = False
+
+    # Verificar si estamos en modo "solo ver sala"
+    filtro_sala_url = request.GET.get("sala_id")
+    es_vista_solo_sala = bool(filtro_sala_url)
+
+    if rol == 'administrador':
+        # El admin puede navegar temporalmente con la URL ?anio_id=
         anio_id_url = request.GET.get("anio_id")
         if anio_id_url:
             anio_obj = AnioAcademico.objects.filter(id=anio_id_url).first()
         else:
             anio_obj = anio_con_pin
+
+        # Si hay profesor_id en la URL, filtrar por ese profesor
+        if profesor_id_url:
+            profe_obj = Usuarios.objects.filter(id_usuario=profesor_id_url).first()
+            if profe_obj:
+                profesor_nombre_filtro = profe_obj.nombre_completo
+                es_vista_admin_profe = True
+    elif rol == 'secretario_academico':
+        # Secretario: ve el año con PIN fijo, PUEDE ver horarios de profesores via ?profesor_id=
+        anio_obj = anio_con_pin
+
+        # Si hay profesor_id en la URL, filtrar por ese profesor (Gestión de Profesores)
+        if profesor_id_url:
+            profe_obj = Usuarios.objects.filter(id_usuario=profesor_id_url).first()
+            if profe_obj:
+                profesor_nombre_filtro = profe_obj.nombre_completo
+                es_vista_admin_profe = True
     else:
         # PROFESORES: No eligen, ven el que tú dejaste con el PIN en la BD
         anio_obj = anio_con_pin
@@ -131,13 +159,15 @@ def home(request):
     # Buscamos los semestres del año que quedó seleccionado
     lista_semestres = HojaSemestre.objects.filter(anio=anio_obj).order_by('nombre')
 
-    if rol == 'administrador' or rol == 'secretario_academico':
+    # Solo admin puede cambiar hoja via URL; secretario y profesor usan la primera
+    if rol == 'administrador' and not es_vista_solo_sala:
         hoja_id = request.GET.get('hoja_id')
         if hoja_id:
             hoja_actual = HojaSemestre.objects.filter(id=hoja_id).first()
         else:
             hoja_actual = lista_semestres.first()
     else:
+        # Secretario y profesor siempre ven la primera hoja del año activo
         hoja_actual = lista_semestres.first()
 
     # --- 2. FILTRADO DE CLASES (RAMOS) ---
@@ -145,17 +175,46 @@ def home(request):
     salas = Salas.objects.all().select_related('id_edificio')
     casas = Sedes.objects.all()
 
-    if rol == 'administrador' or rol == 'secretario_academico':
+    # Obtener sala filtrada si hay filtro "solo ver sala"
+    sala_filtrada = None
+    if filtro_sala_url:
+        sala_filtrada = Salas.objects.filter(id_sala=filtro_sala_url).first()
+
+    # Construir queryset base según rol y vista
+    if rol == 'administrador' or (rol == 'secretario_academico' and es_vista_admin_profe):
+        # Admin y Secretario (viendo profesor específico): ven TODAS las reservas de esa hoja
         if hoja_actual:
-            reservas = AsignacionesClases.objects.filter(hoja=hoja_actual).select_related('id_sala')
+            if es_vista_admin_profe and profesor_nombre_filtro:
+                reservas = AsignacionesClases.objects.filter(
+                    hoja=hoja_actual,
+                    nombre_profesor=profesor_nombre_filtro
+                ).select_related('id_sala')
+            else:
+                reservas = AsignacionesClases.objects.filter(hoja=hoja_actual).select_related('id_sala')
+        else:
+            reservas = []
+    elif rol == 'secretario_academico':
+        # Secretario en vista normal: ve sus propias reservas
+        if hoja_actual:
+            reservas = AsignacionesClases.objects.filter(nombre_profesor=nombre_usuario, hoja=hoja_actual).select_related('id_sala')
         else:
             reservas = []
     else:
-        # Profesores ven sus propios ramos de ESE año
+        # Profesores: ven sus propios ramos de ESE año
         if hoja_actual:
             reservas = AsignacionesClases.objects.filter(nombre_profesor=nombre_usuario, hoja__anio=anio_obj).select_related('id_sala')
         else:
             reservas = []
+
+    # Aplicar filtro "solo ver sala" si está activo
+    # En modo "solo sala": Admin y Secretario ven TODAS las clases de esa sala
+    # Profesor solo ve SUS clases en esa sala
+    if sala_filtrada and reservas:
+        if rol == 'profesor':
+            reservas = reservas.filter(id_sala=sala_filtrada)
+        else:
+            # Admin y Secretario: obtener TODAS las reservas de esa sala en esa hoja
+            reservas = AsignacionesClases.objects.filter(hoja=hoja_actual, id_sala=sala_filtrada).select_related('id_sala')
 
     # --- 3. CARGAR DISPONIBILIDAD ---
     mis_disponibilidades = []
@@ -170,13 +229,33 @@ def home(request):
     # --- 4. COLORES Y DICCIONARIOS ---
     import re
     malla_cache = {}
-    for res in reservas:
+
+    # Paleta de colores con buen contraste para texto blanco
+    # Cada color tiene: bg (fondo), text (color de texto), border (borde)
+    COURSE_COLORS = [
+        {'bg': '#1B3A5C', 'text': '#FFFFFF', 'border': '#152D46'},  # brand
+        {'bg': '#2D6A3A', 'text': '#FFFFFF', 'border': '#245830'},  # success
+        {'bg': '#8B2E2E', 'text': '#FFFFFF', 'border': '#752828'},  # danger
+        {'bg': '#B8731E', 'text': '#FFFFFF', 'border': '#9D5F18'},  # warning
+        {'bg': '#1B5A7A', 'text': '#FFFFFF', 'border': '#154860'},  # info
+        {'bg': '#4C1D95', 'text': '#FFFFFF', 'border': '#3D1778'},  # purple
+        {'bg': '#7C2D12', 'text': '#FFFFFF', 'border': '#6B240F'},  # amber dark
+        {'bg': '#164E63', 'text': '#FFFFFF', 'border': '#113D4F'},  # teal dark
+        {'bg': '#831843', 'text': '#FFFFFF', 'border': '#6D1337'},  # pink dark
+        {'bg': '#365314', 'text': '#FFFFFF', 'border': '#2D4210'},  # lime dark
+    ]
+
+    for idx, res in enumerate(reservas):
         if not res.color_hex or res.color_hex == "#0d6efd":
-            hash_color = hash(res.nombre_curso)
-            r = (hash_color & 0xFF0000) >> 16
-            g = (hash_color & 0x00FF00) >> 8
-            b = hash_color & 0x0000FF
-            res.color_hex = f'#{r:02x}{g:02x}{b:02x}'
+            # Usar paleta cíclica en lugar de hash aleatorio
+            color = COURSE_COLORS[idx % len(COURSE_COLORS)]
+            res.color_hex = color['bg']
+            res.color_text = color['text']
+            res.color_border = color['border']
+        else:
+            # Si ya tiene color, calcular texto contrastante
+            res.color_text = '#FFFFFF'
+            res.color_border = res.color_hex
 
         # Extraer malla del nombre_curso: formato "MAT C1 (ICIV-2023) (Teoría)"
         match = re.search(r'\(([A-Z0-9-]+)\)\s*\((?:Teor|Lab)', res.nombre_curso)
@@ -196,32 +275,51 @@ def home(request):
     edificios_dict = {}
     for c in casas:
         edif_list = list(Edificios.objects.filter(id_sede=c.id_sede).values('id_edificio', 'nombre_edificio'))
-        edificios_dict[str(c.id_sede)] = edif_list 
+        edificios_dict[str(c.id_sede)] = edif_list
 
     from django.db.models import Q
     profesores_all = Usuarios.objects.filter(
             Q(rol__icontains='profesor') | Q(rol__iexact='secretario_academico')
         ).exclude(rol__iexact='administrador')
 
-    # Mallas para filtro admin/secretario
-    mallas = Malla.objects.filter(activo=True).order_by('codigo') if (rol == 'administrador' or rol == 'secretario_academico') else []
+    # Mallas para filtro SOLO admin (secretario NO ve filtro de mallas)
+    mallas = Malla.objects.filter(activo=True).order_by('codigo') if rol == 'administrador' else []
+
+    # Ordenar años: descendente por año, ascendente por semestre (2026-1, 2026-2, 2025-1, 2025-2...)
+    def anio_sort_key(a):
+        parts = str(a.anio).split('-')
+        year = int(parts[0]) if parts[0].isdigit() else 0
+        sem = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 0
+        return (-year, sem)  # año descendente, semestre ascendente
+    lista_anios_ordenados = sorted(lista_anios, key=anio_sort_key)
+
+    # Determinar nombre a mostrar en la vista
+    nombre_mostrar = nombre_usuario
+    if es_vista_admin_profe and profesor_nombre_filtro:
+        nombre_mostrar = profesor_nombre_filtro
 
     return render(request, 'salas_app/index.html', {
         'bloques': bloques,
         'salas': salas,
         'casas': casas,
         'edificios_json': json.dumps(edificios_dict),
-        'nombre': nombre_usuario,
+        'nombre': nombre_mostrar,
         'reservas': reservas,
         'rol': rol,
         'lista_anios': lista_anios,
+        'lista_anios_ordenados': lista_anios_ordenados,
         'anio_actual_obj': anio_obj,
         'lista_semestres': lista_semestres,
         'hoja_actual_obj': hoja_actual,
         'profesores_all': profesores_all,
         'mis_disponibilidades': mis_disponibilidades,
         'es_vista_admin': False,
-        'mallas': mallas
+        'mallas': mallas,
+        'profesor_id_url': profesor_id_url,
+        'es_vista_admin_profe': es_vista_admin_profe,
+        'profesor_nombre_filtro': profesor_nombre_filtro,
+        'es_vista_solo_sala': es_vista_solo_sala,
+        'sala_filtrada': sala_filtrada,
     })
 
 # --- CREAR RESERVA (MANUAL PROFESOR) ---
@@ -245,9 +343,9 @@ def crear_reserva(request):
 # --- CREAR RESERVA (ADMINISTRADOR GLOBAL) ---
 def crear_reserva_administrativa(request):
     if request.method == 'POST':
-        # Solo administrador y secretario_academico pueden crear reservas admin
+        # SOLO administrador puede crear reservas admin (secretario NO)
         rol = str(request.session.get('usuario_rol', '')).lower()
-        if rol not in ['administrador', 'secretario_academico']:
+        if rol != 'administrador':
             messages.error(request, "No tienes permisos para esta acción.")
             return redirect('home')
 
@@ -274,8 +372,9 @@ def eliminar_reserva(request, id_reserva):
     hoja_id = reserva.hoja_id
     anio_id = reserva.hoja.anio_id if reserva.hoja else None
 
-    # EL CAMBIO: Si soy administrador O secretario_academico, puedo borrar CUALQUIER cosa
-    if rol == 'administrador' or rol == 'secretario_academico' or reserva.nombre_profesor == nombre_actual:
+    # Solo administrador puede borrar CUALQUIER cosa
+    # Secretario y profesor solo pueden borrar sus propias reservas
+    if rol == 'administrador' or reserva.nombre_profesor == nombre_actual:
         reserva.delete()
         messages.success(request, "Clase eliminada correctamente.")
     else:
@@ -292,6 +391,75 @@ def eliminar_reserva(request, id_reserva):
     if params:
         url += "?" + "&".join(params)
     return redirect(url)
+
+# --- MOVER ASIGNACIÓN (DRAG & DROP) ---
+@csrf_exempt
+@require_POST
+def mover_asignacion(request):
+    """
+    POST /horario/mover-asignacion/
+    Body: {asignacion_id, nuevo_dia, nuevo_bloque_id}
+    Mueve una asignación de clase a otro día/bloque (solo admin).
+    """
+    import json
+    from django.http import JsonResponse
+    from .models import AsignacionesClases, BloquesHorarios, HojaSemestre
+
+    # Verificar que es admin
+    rol = str(request.session.get('usuario_rol', '')).lower()
+    if rol != 'administrador':
+        return JsonResponse({'status': 'error', 'message': 'Solo administradores pueden mover clases'}, status=403)
+
+    try:
+        data = json.loads(request.body.decode('utf-8'))
+        asignacion_id = data.get('asignacion_id')
+        nuevo_dia = data.get('nuevo_dia')
+        nuevo_bloque_id = data.get('nuevo_bloque_id')
+
+        if not all([asignacion_id, nuevo_dia, nuevo_bloque_id]):
+            return JsonResponse({'status': 'error', 'message': 'Faltan parámetros requeridos'}, status=400)
+
+        # Obtener la asignación
+        try:
+            asignacion = AsignacionesClases.objects.get(id_asignacion=asignacion_id)
+        except AsignacionesClases.DoesNotExist:
+            return JsonResponse({'status': 'error', 'message': 'Asignación no encontrada'}, status=404)
+
+        # Validar que el bloque existe
+        try:
+            nuevo_bloque = BloquesHorarios.objects.get(id_bloque=nuevo_bloque_id)
+        except BloquesHorarios.DoesNotExist:
+            return JsonResponse({'status': 'error', 'message': 'Bloque horario no válido'}, status=400)
+
+        # Validar día
+        dias_validos = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
+        if nuevo_dia not in dias_validos:
+            return JsonResponse({'status': 'error', 'message': 'Día no válido'}, status=400)
+
+        # Verificar que la celda destino está libre (no hay otra clase en esa sala/día/bloque/hoja)
+        # Nota: En el tablero manual, cada celda es una sala+día+bloque, así que verificamos conflictos
+        conflicto = AsignacionesClases.objects.filter(
+            hoja=asignacion.hoja,
+            id_sala=asignacion.id_sala,
+            dia_semana=nuevo_dia,
+            id_bloque=nuevo_bloque
+        ).exclude(id_asignacion=asignacion_id).exists()
+
+        if conflicto:
+            return JsonResponse({'status': 'error', 'message': 'Ya hay una clase en esa celda (sala+día+bloque)'}, status=409)
+
+        # Actualizar la asignación
+        asignacion.dia_semana = nuevo_dia
+        asignacion.id_bloque = nuevo_bloque
+        asignacion.save()
+
+        return JsonResponse({'status': 'ok', 'message': 'Clase movida correctamente'})
+
+    except json.JSONDecodeError:
+        return JsonResponse({'status': 'error', 'message': 'JSON inválido'}, status=400)
+    except Exception as e:
+        return JsonResponse({'status': 'error', 'message': f'Error interno: {str(e)}'}, status=500)
+
 # --- MENÚ PRINCIPAL ---
 def menu_principal(request):
     if 'usuario_id' not in request.session:
@@ -301,31 +469,38 @@ def menu_principal(request):
     rol_actual = str(request.session.get('usuario_rol', '')).lower()
     nombre_usuario = request.session.get('usuario_nombre')
 
-    # 2. Asistente: Solo profesores lo ven (para crear su horario desde su disponibilidad)
-    # Admin y Secretario usan Gestión/Generador
-    mostrar_asistente = (rol_actual == 'profesor')
+    # 2. Asistente: ELIMINADO - ya no se usa
+    mostrar_asistente = False
 
-    # 3. Gestión de profesores: Admin y Secretario
-    es_autorizado = (rol_actual in ['administrador', 'secretario_academico'])
+    # 3. Gestión de profesores: Admin Y Secretario
+    es_administrador = (rol_actual == 'administrador')
+    es_secretario = (rol_actual == 'secretario_academico')
+    es_admin_o_secretario = es_administrador or es_secretario
     profesores = []
-    if es_autorizado:
+    if es_admin_o_secretario:
         profesores = Usuarios.objects.filter(rol__iexact='profesor').order_by('nombre_completo')
 
     return render(request, 'salas_app/menu_principal.html', {
         'nombre': nombre_usuario,
         'rol': rol_actual,
-        'es_admin': es_autorizado,
-        'es_administrador': (rol_actual == 'administrador'),
+        'es_admin': es_admin_o_secretario,
+        'es_administrador': es_administrador,
         'es_profesor': (rol_actual == 'profesor'),
-        'es_secretario': (rol_actual == 'secretario_academico'),
+        'es_secretario': es_secretario,
         'profesores': profesores,
         'mostrar_asistente': mostrar_asistente
     })
 
 # --- ASISTENTE INTELIGENTE UNIFICADO (1 POST ATÓMICO) ---
 # Busca bloques libres RESPETANDO la disponibilidad real del profe en TODO el año
+# RESTRINGIDO: Solo accesible para profesores (secretario y admin usan tablero manual)
 def asistente_unificado(request):
     if request.method == 'POST':
+        # Verificar que sea profesor
+        rol = str(request.session.get('usuario_rol', '')).lower()
+        if rol != 'profesor':
+            return JsonResponse({'status': 'error', 'message': 'No tienes permisos para esta acción.'})
+
         form = AsistenteForm(request.POST)
         if not form.is_valid():
             return JsonResponse({'status': 'error', 'message': 'Datos inválidos.'})
@@ -497,6 +672,12 @@ def asistente_unificado(request):
     return redirect('menu_principal')
 def eliminar_hoja_completa(request):
     if request.method == 'POST':
+        # SOLO administrador puede eliminar hojas
+        rol = str(request.session.get('usuario_rol', '')).lower()
+        if rol != 'administrador':
+            messages.error(request, "No tienes permisos para esta acción.")
+            return redirect('home')
+
         hoja_id = request.POST.get('nombre_hoja')
         anio_id = None
         if hoja_id:
@@ -517,8 +698,8 @@ def gestionar_anio_semestre(request):
     """Vista unificada para crear Año Académico o Semestre suelto"""
     if request.method == 'POST':
         rol = str(request.session.get('usuario_rol', '')).lower()
-        # Solo administrador y secretario_academico
-        if rol not in ['administrador', 'secretario_academico']:
+        # SOLO administrador
+        if rol != 'administrador':
             messages.error(request, "No tienes permisos para esta acción.")
             return redirect('home')
 
@@ -555,9 +736,9 @@ def gestionar_anio_semestre(request):
 def editar_reserva(request, id_reserva):
     if request.method == 'POST':
         reserva = get_object_or_404(AsignacionesClases, id_asignacion=id_reserva)
-        # Solo admin/secretario pueden editar
+        # SOLO administrador puede editar
         rol = str(request.session.get('usuario_rol', '')).lower()
-        if rol not in ['administrador', 'secretario_academico']:
+        if rol != 'administrador':
             messages.error(request, "No tienes permisos para esta acción.")
             return redirect('home')
 
@@ -677,6 +858,7 @@ def generador_rapido(request):
 def api_asignaturas_malla(request):
     """
     AJAX: Retorna asignaturas de una malla para un nivel/semestre.
+    Filtra cursos reserva (se auto-agregan al marcar 'Requiere Lab').
     """
     if request.method == 'GET':
         malla_id = request.GET.get('malla_id')
@@ -686,7 +868,8 @@ def api_asignaturas_malla(request):
         if not malla_id or not nivel:
             return JsonResponse({'status': 'error', 'message': 'Faltan parámetros'})
 
-        from .services.generador_horarios import obtener_asignaturas_malla_semestre, obtener_mallas_con_asignatura
+        from .services.generador_horarios import obtener_asignaturas_malla_semestre, obtener_mallas_con_asignatura, _get_reserva_pair, _normalize_nombre
+        from .models import Asignatura
         asignaturas = obtener_asignaturas_malla_semestre(int(malla_id), int(nivel))
 
         resultado = []
@@ -695,6 +878,18 @@ def api_asignaturas_malla(request):
         malla_actual = Malla.objects.filter(id_malla=int(malla_id)).first()
 
         for a in asignaturas:
+            # Detectar si es curso reserva (para filtrarlo de la lista principal)
+            nombre_upper = a.nombre.upper().strip()
+            es_reserva = (
+                nombre_upper.endswith('(R)') or
+                nombre_upper.endswith('(RESERVA)') or
+                nombre_upper.endswith(' RESERVA')
+            )
+
+            # Saltar cursos reserva - se auto-agregan con la lógica de reserva
+            if es_reserva:
+                continue
+
             # Buscar TODAS las mallas con esta asignatura en este nivel (incluyendo la actual)
             mallas_match = obtener_mallas_con_asignatura(a.id_asignatura, int(nivel), None)  # Sin excluir
 
@@ -709,12 +904,16 @@ def api_asignaturas_malla(request):
             for m in mallas_match_sin_actual:
                 mallas_lista.append({'id': m.id_malla, 'codigo': m.codigo, 'nombre': m.nombre, 'es_actual': False})
 
+            # Verificar si tiene par reserva (para lógica automática de reserva)
+            tiene_reserva = _get_reserva_pair(int(malla_id), int(nivel), a.id_asignatura) is not None
+
             resultado.append({
                 'id': a.id_asignatura,
                 'codigo': a.codigo,
                 'nombre': a.nombre,
                 'nivel': a.nivel,
-                'mallas_match': mallas_lista
+                'mallas_match': mallas_lista,
+                'tiene_reserva': tiene_reserva
             })
 
         return JsonResponse({'status': 'ok', 'asignaturas': resultado})
@@ -915,15 +1114,16 @@ def visualizar_malla(request, malla_id):
     # Asignaturas por semestre
     rels = MallaAsignaturaSemestre.objects.filter(malla=malla).select_related('asignatura', 'asignatura__id_area').order_by('nivel', 'asignatura__codigo')
 
-    # Colores por área
+    # Colores por área (fondo + texto para contraste AA)
     area_colors = {
-        'Ciencias Básicas': '#BDD7EE',
-        'Ciencias de la Ingeniería': '#F4B084',
-        'Especialidad Informática': '#C6EFCE',
-        'Formación Integral': '#FFEB9C',
-        'Idiomas': '#D9E2F3',
-        'Prácticas y Titulación': '#E2EFDA'
+        'Ciencias Básicas': {'bg': '#BDD7EE', 'text': '#1e3a8a'},
+        'Ciencias de la Ingeniería': {'bg': '#F4B084', 'text': '#7c2d12'},
+        'Especialidad Informática': {'bg': '#C6EFCE', 'text': '#4c1d95'},
+        'Formación Integral': {'bg': '#FFEB9C', 'text': '#713f12'},
+        'Idiomas': {'bg': '#D9E2F3', 'text': '#1e3a8a'},
+        'Prácticas y Titulación': {'bg': '#E2EFDA', 'text': '#164e63'}
     }
+    default_area = {'bg': '#f1f5f9', 'text': '#334155'}
 
     # Agrupar por semestre
     semestres = {}
@@ -933,12 +1133,14 @@ def visualizar_malla(request, malla_id):
             semestres[s] = []
         a = r.asignatura
         area_nom = a.id_area.nombre_area if a.id_area else ''
+        colors = area_colors.get(area_nom, default_area)
         semestres[s].append({
             'codigo': a.codigo,
             'nombre': a.nombre,
             'area': area_nom,
             'id': a.id_asignatura,
-            'area_color': area_colors.get(area_nom, '#ffffff')
+            'area_color': colors['bg'],
+            'area_text_color': colors['text']
         })
 
     # Prerrequisitos
@@ -1210,6 +1412,10 @@ def lista_mallas_visual(request):
     """
     Lista todas las mallas con botones para visualizar/exportar.
     """
-    from .models import Malla
-    mallas = Malla.objects.filter(activo=True).order_by('codigo')
+    from django.db.models import Count
+    from .models import Malla, MallaAsignaturaSemestre, MallaRequisito
+    mallas = Malla.objects.filter(activo=True).order_by('codigo').annotate(
+        asignaturas_count=Count('mallaasignaturasemestre', distinct=True),
+        prereqs_count=Count('mallarequisito', distinct=True)
+    )
     return render(request, 'salas_app/lista_mallas_visual.html', {'mallas': mallas})

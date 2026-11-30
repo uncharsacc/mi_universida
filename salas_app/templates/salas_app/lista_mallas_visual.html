@@ -15,6 +15,12 @@
   .area-badge { font-size: var(--text-xs); padding: var(--space-1) var(--space-2); border-radius: var(--radius-full); }
   .empty-state { padding: var(--space-12) var(--space-4); }
   .empty-state i { opacity: 0.3; }
+
+  /* OVERRIDE BRUTAL: fuerza letra BLANCA en badges del header de malla */
+  .card-header.bg-brand .badge.bg-brand,
+  .card-header.bg-brand .badge.bg-brand * {
+    color: #ffffff !important;
+  }
 </style>
 </head>
 <body>
@@ -24,7 +30,7 @@
       <h2 class="fw-bold mb-1" style="font-size: var(--text-2xl); color: var(--color-brand);"><i class="bi bi-diagram-3 me-2"></i>Mallas Curriculares</h2>
       <p class="text-muted mb-0">Visualiza, exporta a Excel/PDF o gestiona cada malla curricular</p>
     </div>
-    <a href="{% url 'menu_principal' %}" class="btn btn-outline-secondary">
+    <a href="{% url 'menu_principal' %}" class="btn btn-outline-primary">
       <i class="bi bi-arrow-left me-1"></i> Volver al Menú
     </a>
   </header>
@@ -37,9 +43,9 @@
         <div class="card-header bg-brand text-white d-flex justify-content-between align-items-center">
           <div>
             <strong style="font-size: var(--text-base);">{{ m.codigo }}</strong>
-            <span class="badge bg-light text-dark ms-2 px-2 py-1" style="font-size: var(--text-xs);">{{ m.asignaturas_count|default:0 }} asignaturas</span>
+            <span class="badge bg-brand ms-2 px-2 py-1" style="font-size: var(--text-xs); border: 1px solid var(--color-brand-hover);">{{ m.asignaturas_count|default:0 }} asignaturas</span>
           </div>
-          <span class="badge bg-success px-2 py-1" style="font-size: var(--text-xs);">{{ m.prereqs_count|default:0 }} prereqs</span>
+          <span class="badge bg-brand px-2 py-1" style="font-size: var(--text-xs); border: 1px solid var(--color-brand-hover);">{{ m.prereqs_count|default:0 }} requisitos</span>
         </div>
         <div class="card-body">
           <h5 class="card-title fw-semibold">{{ m.nombre }}</h5>
@@ -48,7 +54,7 @@
           <div class="mb-3">
             {% if m.areas_list %}
               {% for area in m.areas_list %}
-                <span class="area-badge bg-brand-light text-brand me-1">{{ area }}</span>
+                <span class="area-badge bg-brand text-white me-1">{{ area }}</span>
               {% endfor %}
             {% endif %}
           </div>

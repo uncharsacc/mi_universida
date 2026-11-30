@@ -6,14 +6,14 @@
 // ============================================
 // MODAL ADMIN: Redirección a horario de profesor
 // ============================================
-export function irAHorarioProfe() {
+export function irAHorarioProfe(homeUrl) {
     const select = document.getElementById('selectProfe');
     if (!select) return;
 
     const id = select.value;
     if (id) {
         // Usar URL named 'home' con query param
-        const baseUrl = select.dataset.homeUrl || '/';
+        const baseUrl = homeUrl || select.dataset.homeUrl || '/';
         window.location.href = `${baseUrl}?profesor_id=${id}`;
     }
 }

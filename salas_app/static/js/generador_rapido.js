@@ -158,8 +158,20 @@ function buildAsignaturaCardHTML(asig, idx) {
         </div>`;
     }
 
+    // Reserva indicator
+    let reservaHTML = '';
+    if (asig.tiene_reserva) {
+        reservaHTML = `
+        <div class="mb-2">
+            <div class="alert alert-info py-1 px-2 small d-none" id="reserva-alert-${idx}" role="alert">
+                <i class="bi bi-arrow-repeat me-1"></i>
+                <strong>Reserva automática:</strong> Al marcar "Requiere Lab", se creará 1 sección normal (2 teoría) + <input type="number" class="form-control form-control-sm d-inline-block w-auto ms-1 me-1 input-num-reservas" min="1" max="3" value="1" data-idx="${idx}" style="width: 70px;"> reserva(s) de lab (cada una = 1 lab). Total: 2 teoría + N labs.
+            </div>
+        </div>`;
+    }
+
     return `
-        <div class="card asignatura-card h-100" data-idx="${idx}" data-asig-id="${asig.id}">
+        <div class="card asignatura-card h-100" data-idx="${idx}" data-asig-id="${asig.id}" data-tiene-reserva="${asig.tiene_reserva ? 'true' : 'false'}">
             <div class="card-header card-header-custom d-flex justify-content-between align-items-center">
                 <div>
                     <strong class="text-primary">${asig.codigo}</strong>
@@ -184,6 +196,7 @@ function buildAsignaturaCardHTML(asig, idx) {
                     </div>
                 </div>
                 ${matchHTML}
+                ${reservaHTML}
                 <div class="mb-2">
                     <label class="form-label fw-small mb-1">Nota / Requerimiento</label>
                     <input type="text" class="form-control form-control-sm input-desc"
@@ -200,17 +213,35 @@ function buildAsignaturaCardHTML(asig, idx) {
 // EVENTOS EN CADA ASIGNATURA
 // ============================================
 function bindAsignaturaEvents() {
-    $$('.input-total, .input-lab, .input-desc, .input-match').forEach(el => {
+    $$('.input-total, .input-lab, .input-desc, .input-match, .input-num-reservas').forEach(el => {
         el.removeEventListener('input', onAsignaturaChange);
         el.removeEventListener('change', onAsignaturaChange);
         el.addEventListener('input', onAsignaturaChange);
         el.addEventListener('change', onAsignaturaChange);
+    });
+    // Reserva alert toggle
+    $$('.input-lab').forEach(chk => {
+        chk.removeEventListener('change', handleReservaAlertToggle);
+        chk.addEventListener('change', handleReservaAlertToggle);
     });
     bindMatchPanelEvents();
 }
 
 function onAsignaturaChange(e) {
     const idx = parseInt(e.target.dataset.idx);
+    actualizarPreview(idx);
+    actualizarBotonGenerar();
+    estado.hayCambios = true;
+}
+
+function handleReservaAlertToggle(e) {
+    const chk = e.target;
+    const idx = parseInt(chk.dataset.idx);
+    const alertEl = $(`#reserva-alert-${idx}`);
+    if (alertEl) {
+        alertEl.classList.toggle('d-none', !chk.checked);
+    }
+    // Also trigger preview update
     actualizarPreview(idx);
     actualizarBotonGenerar();
     estado.hayCambios = true;
@@ -362,17 +393,21 @@ function actualizarPreview(idx) {
     const total = parseInt($(`.input-total[data-idx="${idx}"]`)?.value) || 0;
     const lab = $(`.input-lab[data-idx="${idx}"]`)?.checked || false;
     const match = $(`.input-match[data-idx="${idx}"]`)?.checked || false;
+    const tieneReserva = asig.tiene_reserva === true;
+    const numReservas = parseInt($(`.input-num-reservas[data-idx="${idx}"]`)?.value) || 1;
 
     let texto = '';
     if (total === 0) {
         texto = 'Sin cursos configurados';
     } else {
+        // Cada sección = 2 teoría (fijo) + N labs
         const bloquesTeoria = total * 2;
-        const bloquesLab = lab ? total * 1 : 0;
+        const bloquesLab = lab ? total * numReservas : 0;
         const totalBloques = bloquesTeoria + bloquesLab;
 
-        texto = `${total} curso${total > 1 ? 's' : ''} = ${bloquesTeoria} bloques teoría`;
-        if (lab) texto += ` + ${bloquesLab} lab`;
+        texto = `${total} sección${total > 1 ? 'es' : ''} = `;
+        texto += `${bloquesTeoria} bloques teoría`;
+        if (lab) texto += ` + ${bloquesLab} lab${numReservas > 1 ? 's' : ''} (${numReservas} por sección)`;
         texto += ` (${totalBloques} bloques totales)`;
 
         if (match) {
@@ -465,10 +500,13 @@ async function onGenerarClick() {
             });
         }
 
+        const numReservas = parseInt($(`.input-num-reservas[data-idx="${idx}"]`)?.value) || 1;
+
         items.push({
             asignatura_id: asig.id,
             total_cursos: total,
             lab: lab,
+            num_reservas: numReservas,
             descripcion: desc,
             match: match,
             distribucion: distribucion

@@ -3,13 +3,14 @@
 <div class="contenedor-celda-admin">
     {# ... (mantén tu lógica de reservas de arriba igual) ... #}
 
-    {% if rol|lower == 'administrador' or rol|lower == 'secretario_academico' %}
-        <button class="btn btn-sm btn-outline-secondary border w-100 py-1 mt-1"
+    {% if rol|lower == 'administrador' %}
+        <button class="btn btn-sm btn-outline-primary border w-100 py-1 mt-1"
                 onclick="abrirModalAdmin('{{ bloque.id_bloque }}', '{{ dia }}', '{{ bloque.hora_inicio|time:'H:i' }}')">
             <i class="bi bi-plus me-1"></i> Añadir Ramo
         </button>
 
-    {% elif rol|lower == 'profesor' %}
+    {% else %}
+        {% if rol|lower == 'profesor' or rol|lower == 'secretario_academico' %}
         {# Construimos la llave única para este cuadro: "ID,Dia" #}
         {% with bloque_dia=bloque.id_bloque|stringformat:"s"|add:","|add:dia %}
 
@@ -25,5 +26,6 @@
             </button>
 
         {% endwith %}
+        {% endif %}
     {% endif %}
 </div>

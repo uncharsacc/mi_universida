@@ -1,18 +1,21 @@
 {# Header del horario con filtros y dropdown de periodos #}
 <div class="header-horario d-flex justify-content-between align-items-center flex-wrap gap-3 p-4" style="background: var(--color-surface-elevated); border: 1px solid var(--color-border); border-radius: var(--radius-lg); margin-bottom: var(--space-4); box-shadow: var(--shadow-sm);">
     <h3 class="fw-bold mb-0" style="color: var(--color-brand); font-size: var(--text-xl);">
-        {% if rol == 'administrador' %}
+        {% if rol == 'administrador' and not es_vista_solo_sala %}
             <i class="bi bi-layers-half me-2"></i> Planificación Administrativa
-        {% elif es_vista_admin %}
+        {% elif es_vista_admin_profe %}
             <i class="bi bi-person-badge me-2"></i> {{ nombre }}
+        {% elif es_vista_solo_sala and sala_filtrada %}
+            <i class="bi bi-door-open me-2"></i> Sala: {{ sala_filtrada.nombre_sala }}
         {% else %}
             <i class="bi bi-calendar3 me-2"></i> Mi Horario Semanal
         {% endif %}
     </h3>
 
     <div class="d-flex align-items-center gap-3 flex-wrap">
-        {# --- FILTRO POR MALLA (SOLO ADMIN/SECRETARIO) --- #}
-        {% if rol|lower == 'administrador' or rol|lower == 'secretario_academico' %}
+        {# --- FILTRO POR MALLA (SOLO ADMIN) --- #}
+        {% if rol == 'administrador' %}
+            {% if not es_vista_solo_sala %}
             <div class="d-flex align-items-center gap-2">
                 <label class="form-label mb-0 fw-medium text-muted" for="filtroMalla" style="font-size: var(--text-sm);">Malla:</label>
                 <select id="filtroMalla" class="form-select form-select-sm" style="width: auto; min-width: 220px;" onchange="filtrarPorMalla(this.value)">
@@ -22,10 +25,12 @@
                     {% endfor %}
                 </select>
             </div>
+            {% endif %}
         {% endif %}
 
-        {# --- BUSCADOR DE DISPONIBILIDAD (SOLO ADMIN/SECRETARIO) --- #}
-        {% if rol|lower == 'administrador' or rol|lower == 'secretario_academico' %}
+        {# --- BUSCADOR DE DISPONIBILIDAD (ADMIN + SECRETARIO) --- #}
+        {% if rol == 'administrador' or rol == 'secretario_academico' %}
+            {% if not es_vista_solo_sala %}
             <div class="position-relative">
                 <select id="buscadorProfeDispo" class="form-select form-select-sm" style="width: 280px;" onchange="resaltarDisponibilidad(this.value)">
                     <option value="">Ver Disponibilidad de Profe...</option>
@@ -34,48 +39,67 @@
                     {% endfor %}
                 </select>
             </div>
+            {% endif %}
         {% endif %}
 
-        <div class="dropdown">
-            <button class="btn btn-outline-secondary dropdown-toggle" type="button" id="dropdownHojas" data-bs-toggle="dropdown" aria-expanded="false">
-                <i class="bi bi-calendar-event me-1"></i>
-                {% if rol|lower == 'administrador' or rol|lower == 'secretario_academico' %}
-                    Gestión Académica:
-                {% else %}
-                    Mi Periodo Actual:
-                {% endif %}
-                <strong class="ms-1">{{ anio_actual_obj.anio }}</strong>
-            </button>
-
-            {% if rol|lower == 'administrador' or rol|lower == 'secretario_academico' %}
-            <ul class="dropdown-menu dropdown-menu-end shadow-lg" style="min-width: 280px; border: 1px solid var(--color-border); border-radius: var(--radius-md);">
-                <li><h6 class="dropdown-header text-uppercase small fw-bold" style="color: var(--color-text-muted); letter-spacing: 0.05em;">Cambiar Periodo Global</h6></li>
-
-                {% for anio in lista_anios %}
-                <li class="px-2 py-1">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <a class="dropdown-item {% if anio.id == anio_actual_obj.id %}active{% endif %}" href="?anio_id={{ anio.id }}" style="padding: var(--space-2) var(--space-3);">
-                            <i class="bi bi-folder-fill me-2"></i> {{ anio.anio }}
-                        </a>
-
-                        <a href="{% url 'fijar_anio' %}?anio_id={{ anio.id }}"
-                        class="btn btn-sm {% if anio.activo %}btn-success{% else %}btn-outline-secondary{% endif %} ms-2"
-                        title="Fijar como periodo actual" style="padding: var(--space-1) var(--space-2);">
-                            <i class="bi {% if anio.activo %}bi-pin-fill{% else %}bi-pin-angle{% endif %}"></i>
-                        </a>
-                    </div>
-                </li>
-                {% endfor %}
-
-                <li><hr class="dropdown-divider" style="border-color: var(--color-border); margin: var(--space-2) 0;"></li>
-
-                <li>
-                    <a class="dropdown-item fw-semibold" href="#" data-bs-toggle="modal" data-bs-target="#modalGestionAnioSemestre" style="color: var(--color-brand); padding: var(--space-2) var(--space-3);">
-                        <i class="bi bi-plus-circle-fill me-2"></i> Crear Año / Semestre
-                    </a>
-                </li>
-            </ul>
+        {# --- FILTRO POR SALA (ADMIN + SECRETARIO) --- #}
+        {% if rol == 'administrador' or rol == 'secretario_academico' %}
+            {% if not es_vista_solo_sala %}
+            <div class="position-relative">
+                <select id="filtroSala" class="form-select form-select-sm" style="width: 280px;" onchange="filtrarPorSala(this.value)">
+                    <option value="">Filtrar por Sala...</option>
+                    {% for sala in salas %}
+                        <option value="{{ sala.id_sala }}">{{ sala.nombre_sala }} ({{ sala.tipo_sala }}, Cap: {{ sala.capacidad }})</option>
+                    {% endfor %}
+                </select>
+            </div>
             {% endif %}
+        {% endif %}
+
+        {# --- DROPDOWN PERIODOS (SOLO ADMIN) --- #}
+        {% if rol == 'administrador' %}
+            {% if not es_vista_solo_sala %}
+            <div class="dropdown">
+                <button class="btn btn-outline-primary dropdown-toggle" type="button" id="dropdownHojas" data-bs-toggle="dropdown" aria-expanded="false">
+                    <i class="bi bi-calendar-event me-1"></i>
+                    Gestión Académica:
+                    <strong class="ms-1">{{ anio_actual_obj.anio }}</strong>
+                </button>
+
+                <ul class="dropdown-menu dropdown-menu-end shadow-lg" style="min-width: 280px; border: 1px solid var(--color-border); border-radius: var(--radius-md);">
+                    <li><h6 class="dropdown-header text-uppercase small fw-bold" style="color: var(--color-text-muted); letter-spacing: 0.05em;">Cambiar Periodo Global</h6></li>
+
+                    {% for anio in lista_anios_ordenados %}
+                    <li class="px-2 py-1">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <a class="dropdown-item {% if anio.id == anio_actual_obj.id %}active{% endif %}" href="?anio_id={{ anio.id }}" style="padding: var(--space-2) var(--space-3);">
+                                <i class="bi bi-folder-fill me-2"></i> {{ anio.anio }}
+                            </a>
+
+                            <a href="{% url 'fijar_anio' %}?anio_id={{ anio.id }}"
+                            class="btn btn-sm {% if anio.activo %}btn-brand{% else %}btn-outline-primary{% endif %} ms-2"
+                            title="Fijar como periodo actual" style="padding: var(--space-1) var(--space-2);">
+                                <i class="bi {% if anio.activo %}bi-pin-fill{% else %}bi-pin-angle{% endif %}"></i>
+                            </a>
+                        </div>
+                    </li>
+                    {% endfor %}
+
+                    <li><hr class="dropdown-divider" style="border-color: var(--color-border); margin: var(--space-2) 0;"></li>
+
+                    <li>
+                        <a class="dropdown-item fw-semibold" href="#" data-bs-toggle="modal" data-bs-target="#modalGestionAnioSemestre" style="color: var(--color-brand); padding: var(--space-2) var(--space-3);">
+                            <i class="bi bi-plus-circle-fill me-2"></i> Crear Año / Semestre
+                        </a>
+                    </li>
+                </ul>
+            </div>
+            {% endif %}
+        {% else %}
+        {# Para secretario y profesor: solo muestran el año actual fijo #}
+        <div class="text-muted small">
+            <i class="bi bi-calendar-event me-1"></i> Periodo: <strong>{{ anio_actual_obj.anio }}</strong>
         </div>
+        {% endif %}
     </div>
 </div>

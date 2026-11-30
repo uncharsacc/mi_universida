@@ -26,7 +26,7 @@
             </a>
             <div class="navbar-text d-flex align-items-center gap-3">
                 <span class="d-none d-md-inline">Sesión: <strong>{{ nombre }}</strong> <span class="text-muted mx-2">|</span> <span class="badge bg-light text-dark px-2 py-1">{{ rol }}</span></span>
-                <a href="{% url 'menu_principal' %}?hoja_id={{ hoja_actual_obj.id }}" class="btn btn-sm btn-outline-secondary">
+                <a href="{% url 'menu_principal' %}?hoja_id={{ hoja_actual_obj.id }}" class="btn btn-sm btn-outline-primary">
                     <i class="bi bi-house-door"></i> Menú
                 </a>
                 <a href="{% url 'login' %}" class="btn btn-sm btn-outline-danger">
@@ -81,7 +81,8 @@
             confirmarEliminarDesdeModal,
             alternarDisponibilidad,
             filtrarPorMalla,
-            resaltarDisponibilidad
+            resaltarDisponibilidad,
+            filtrarPorSala
         } from "{% static 'js/horario.js' %}";
 
         // Exponer funciones globalmente para onclick inline en templates
@@ -95,6 +96,7 @@
         window.alternarDisponibilidad = alternarDisponibilidad;
         window.filtrarPorMalla = filtrarPorMalla;
         window.resaltarDisponibilidad = resaltarDisponibilidad;
+        window.filtrarPorSala = filtrarPorSala;
 
         // Inicializar módulo con configuración desde Django
         document.addEventListener('DOMContentLoaded', () => {
@@ -106,7 +108,11 @@
                     editarReserva: "{% url 'editar_reserva' id_reserva=0 %}",
                     eliminarReserva: "{% url 'eliminar_reserva' id_reserva=0 %}",
                     guardarDisponibilidad: "{% url 'guardar_disponibilidad' %}"
-                }
+                },
+                homeUrl: "{% url 'home' %}",
+                profesorIdUrl: '{{ profesor_id_url|default:"" }}',
+                esVistaAdminProfe: {% if es_vista_admin_profe %}true{% else %}false{% endif %},
+                esVistaSoloSala: {% if es_vista_solo_sala %}true{% else %}false{% endif %}
             });
 
             // Auto-inicializar toasts
@@ -114,6 +120,15 @@
                 const toast = new bootstrap.Toast(toastEl);
                 toast.show();
             });
+
+            // Si estamos viendo horario de un profesor como admin, mostrar info
+            {% if es_vista_admin_profe and profesor_nombre_filtro %}
+            const alertDiv = document.createElement('div');
+            alertDiv.className = 'alert alert-info alert-dismissible fade show mt-3';
+            alertDiv.setAttribute('role', 'alert');
+            alertDiv.innerHTML = '<i class="bi bi-person-badge me-2"></i>Viendo horario de <strong>{{ profesor_nombre_filtro }}</strong> (vista administrador) <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>';
+            document.querySelector('.container-fluid').prepend(alertDiv);
+            {% endif %}
         });
     </script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>

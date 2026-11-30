@@ -30,21 +30,8 @@
         </div>
 
         <div class="row g-4 justify-content-center">
-            {# --- 1. TARJETA ASISTENTE (Solo Profesor) --- #}
-            {% if mostrar_asistente %}
-            <div class="col-12 col-md-6 col-lg-4">
-                <div class="card card-interactive h-100 text-center p-4" data-bs-toggle="modal" data-bs-target="#modalAsistente" tabindex="0" role="button" aria-label="Abrir Asistente Inteligente">
-                    <div class="icon-box bg-success-light text-success mx-auto">
-                        <i class="bi bi-magic"></i>
-                    </div>
-                    <h4 class="fw-bold mb-2">Asistente Inteligente</h4>
-                    <p class="text-muted small mb-4">Busca horario según TU disponibilidad marcada en todo el año académico.</p>
-                    <button class="btn btn-success w-100 mt-auto">
-                        <i class="bi bi-arrow-right me-1"></i> Iniciar Asistente
-                    </button>
-                </div>
-            </div>
-            {% endif %}
+            {# --- 1. TARJETA ASISTENTE (ELIMINADA - Ya no se usa) --- #}
+            {# Se eliminó por solicitud: los profesores usan el Tablero Manual directamente #}
 
             {# --- 2. TARJETA TABLERO MANUAL (Siempre visible) --- #}
             <div class="col-12 col-md-6 col-lg-4">
@@ -135,22 +122,13 @@
     </div>
 
     {# MODALES (Partials) #}
-    {% include "salas_app/partials/_modal_asistente.html" %}
     {% include "salas_app/partials/_modal_admin.html" %}
 
     <script type="module">
-        import { initAsistenteUnificado, irAHorarioProfe } from "{% static 'js/menu_principal.js' %}";
+        import { irAHorarioProfe } from "{% static 'js/menu_principal.js' %}";
 
         // Exponer irAHorarioProfe globalmente para onclick inline
         window.irAHorarioProfe = irAHorarioProfe;
-
-        // Inicializar asistente con URLs de Django
-        document.addEventListener('DOMContentLoaded', () => {
-            initAsistenteUnificado(
-                '{{ csrf_token }}',
-                "{% url 'asistente_unificado' %}"
-            );
-        });
     </script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 </body>
