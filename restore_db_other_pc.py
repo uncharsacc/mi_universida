@@ -99,20 +99,34 @@ def setup_database():
     """Crea BD y usuario en PostgreSQL."""
     print("\nConfigurando base de datos...")
     env = os.environ.copy()
-    env['PGPASSWORD'] = 'postgres'  # pass default user postgres
+    env['PGPASSWORD'] = DB_CONFIG['password']
 
-    # Crear BD
-    sql = f"""
-    SELECT 'CREATE DATABASE {DB_CONFIG['name']}'
-    WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '{DB_CONFIG['name']}')\\gexec
-    """
-    ok, _, _ = run_cmd(['psql', '-U', 'postgres', '-h', DB_CONFIG['host'], '-p', DB_CONFIG['port'], '-c', sql],
-                       env=env, description="Creando base de datos")
+    # 1. Verificar si la BD ya existe
+    check_sql = f"SELECT 1 FROM pg_database WHERE datname = '{DB_CONFIG['name']}';"
+    ok, out, _ = run_cmd(
+        ['psql', '-U', DB_CONFIG['user'], '-h', DB_CONFIG['host'], '-p', DB_CONFIG['port'], '-tAc', check_sql],
+        env=env,
+        description="Verificando si existe la base de datos"
+    )
     if not ok:
-        print("  (puede que ya exista, continuando...)")
+        print("  ERROR: No se pudo conectar a PostgreSQL.")
+        return False
 
-    # Crear/actualizar usuario
-    sql = f"""
+    # 2. Crear BD si no existe (sin \gexec)
+    if '1' not in out.strip():
+        create_sql = f"CREATE DATABASE {DB_CONFIG['name']};"
+        ok, _, _ = run_cmd(
+            ['psql', '-U', DB_CONFIG['user'], '-h', DB_CONFIG['host'], '-p', DB_CONFIG['port'], '-c', create_sql],
+            env=env,
+            description=f"Creando base de datos {DB_CONFIG['name']}"
+        )
+        if not ok:
+            return False
+    else:
+        print(f"  La base de datos '{DB_CONFIG['name']}' ya existe.")
+
+    # 3. Configurar usuario y permisos
+    role_sql = f"""
     DO $$
     BEGIN
         IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = '{DB_CONFIG['user']}') THEN
@@ -124,8 +138,11 @@ def setup_database():
     $$;
     GRANT ALL PRIVILEGES ON DATABASE {DB_CONFIG['name']} TO {DB_CONFIG['user']};
     """
-    ok, _, _ = run_cmd(['psql', '-U', 'postgres', '-h', DB_CONFIG['host'], '-p', DB_CONFIG['port'], '-c', sql],
-                       env=env, description="Creando usuario y permisos")
+    ok, _, _ = run_cmd(
+        ['psql', '-U', DB_CONFIG['user'], '-h', DB_CONFIG['host'], '-p', DB_CONFIG['port'], '-c', role_sql],
+        env=env,
+        description="Configurando usuario y permisos"
+    )
     return ok
 
 def restore_backup():
@@ -229,7 +246,7 @@ def main():
 
     # 3. Base de datos + usuario
     if not setup_database():
-        print("ADVERTENCIA: Error configurando BD, continuando...")
+        sys.exit(1)
 
     # 4. Restaurar backup (CREA TABLAS + INSERTA DATOS)
     if not restore_backup():

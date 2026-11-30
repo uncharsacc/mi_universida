@@ -10,7 +10,7 @@ sqlparse==0.5.3
 psycopg2==2.9.11
 
 # Data processing
-pandas==2.2.0
+pandas>=2.2.0
 numpy==2.5.2
 openpyxl==3.1.5
 xlsxwriter==3.3.1
@@ -30,11 +30,11 @@ tzlocal==5.3.1
 
 # Template/Static
 Jinja2==3.1.6
-Pillow==10.4.0
+Pillow>=10.4.0
 
 # Testing
 pytest==9.1.1
 
 # Other dependencies used in project scripts
 beautifulsoup4==4.14.3
-lxml==5.2.2
+# lxml>=5.2.2
