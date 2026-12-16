@@ -1,6 +1,0 @@
-{
-  "session_id": "f0e7192d-46d5-4af3-8aec-29693c5e135a",
-  "original_prompt": "Usa add_memory de graphiti para guardar: 'El proyecto se llama gestión de universidad. Es una app Django con PostgreSQL. El frontend usa templates de Django.' con group_id mi_proyecto_salas",
-  "timestamp": "2026-11-17T13:10:21.703Z",
-  "git_commit": "ab698d21bad23f87627792dc7f008ee89c44be4b"
-}

@@ -476,7 +476,10 @@ def _asignar_demanda(demanda, hoja, dias, bloques_ordenados, salas_teoria, salas
                         continue  # Probar siguiente sala/día para teoría
 
                 # --- ÉXITO: Crear asignaciones ---
+                import uuid
                 color = _color_por_asignatura(asignatura.id_asignatura)
+                # Generar UUID único para este grupo (2 teoría + N labs)
+                grupo_uuid = uuid.uuid4()
 
                 # Teoría (2 bloques)
                 for b in bloques_teoria:
@@ -489,6 +492,7 @@ def _asignar_demanda(demanda, hoja, dias, bloques_ordenados, salas_teoria, salas
                         id_profesor_asignado=None,
                         hoja=hoja,
                         color_hex=color,
+                        grupo_asignacion=grupo_uuid,
                     )
                     salida.append(a)
                     ocupacion.add((dia, b.id_bloque, sala_t.id_sala))
@@ -562,6 +566,7 @@ def _asignar_demanda(demanda, hoja, dias, bloques_ordenados, salas_teoria, salas
                             id_profesor_asignado=None,
                             hoja=hoja,
                             color_hex=color,
+                            grupo_asignacion=grupo_uuid,
                         )
                         salida.append(a)
                         ocupacion.add((d_lab, b_lab.id_bloque, s_lab.id_sala))
@@ -580,20 +585,47 @@ def _color_por_asignatura(asignatura_id):
     return f'#{r:02x}{g:02x}{b:02x}'
 
 
-def obtener_mallas_con_asignatura(asignatura_id, nivel, excluir_malla_id=None):
+def obtener_mallas_con_asignatura(asignatura_id, nivel, excluir_malla_id=None, mismo_nivel=True):
     """
-    Retorna mallas que tienen esta asignatura en este nivel (para Match).
+    Retorna mallas que tienen esta asignatura (para Match).
+    Busca por nombre normalizado de la asignatura, NO por ID,
+    ya que la misma asignatura puede tener IDs distintos en distintas mallas.
+
+    Args:
+        asignatura_id: ID de la asignatura de referencia
+        nivel: Nivel/semestre de referencia (se usa si mismo_nivel=True)
+        excluir_malla_id: Malla a excluir de los resultados
+        mismo_nivel: Si True, busca solo en el mismo nivel. Si False, busca en todos los niveles.
     """
+    # Obtener la asignatura de referencia para su nombre
+    try:
+        asig_ref = Asignatura.objects.get(pk=asignatura_id)
+    except Asignatura.DoesNotExist:
+        return []
+
+    nombre_ref = _normalize_nombre(asig_ref.nombre)
+
+    # Buscar TODAS las asignaturas (en todas las mallas) con ese nombre normalizado
     qs = MallaAsignaturaSemestre.objects.filter(
-        asignatura_id=asignatura_id,
-        nivel=nivel,
         malla__activo=True
-    ).select_related('malla')
+    ).select_related('malla', 'asignatura')
+
+    if mismo_nivel:
+        qs = qs.filter(nivel=nivel)
 
     if excluir_malla_id:
         qs = qs.exclude(malla_id=excluir_malla_id)
 
-    return [rel.malla for rel in qs]
+    # Filtrar en Python por nombre normalizado y deduplicar por malla_id
+    mallas_match = []
+    mallas_vistas = set()
+    for rel in qs:
+        if _normalize_nombre(rel.asignatura.nombre) == nombre_ref:
+            if rel.malla.id_malla not in mallas_vistas:
+                mallas_match.append(rel.malla)
+                mallas_vistas.add(rel.malla.id_malla)
+
+    return mallas_match
 
 
 def obtener_asignaturas_malla_semestre(malla_id, nivel):

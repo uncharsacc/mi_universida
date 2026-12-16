@@ -36,6 +36,7 @@ urlpatterns = [
 
     # GESTIÓN AÑO/SEMESTRE UNIFICADA (reemplaza crear-anio + crear-semestre)
     path('gestionar-anio-semestre/', views.gestionar_anio_semestre, name='gestionar_anio_semestre'),
+    path('eliminar-anio/<int:anio_id>/', views.eliminar_anio_academico, name='eliminar_anio_academico'),
     path('eliminar-hoja/', views.eliminar_hoja_completa, name='eliminar_hoja'),
 
     # DISPONIBILIDAD
@@ -56,6 +57,16 @@ urlpatterns = [
     path('malla/<int:malla_id>/', views.visualizar_malla, name='visualizar_malla'),
     path('malla/<int:malla_id>/excel/', views.exportar_malla_excel, name='exportar_malla_excel'),
     path('malla/<int:malla_id>/pdf/', views.exportar_malla_pdf, name='exportar_malla_pdf'),
+
+    # ASIGNACIÓN INTELIGENTE (Admin)
+    path('asignacion-inteligente/', views.crear_asignacion_inteligente, name='crear_asignacion_inteligente'),
+    path('api/asignaturas-malla-nivel/', views.api_asignaturas_malla_nivel, name='api_asignaturas_malla_nivel'),
+    path('api/validar-disponibilidad/', views.api_validar_disponibilidad, name='api_validar_disponibilidad'),
+    path('api/hoja-info/', views.api_hoja_info, name='api_hoja_info'),
+    path('api/profesores-disponibles/', views.api_profesores_disponibles, name='api_profesores_disponibles'),
+    path('api/salas-teoria/', views.api_salas_teoria, name='api_salas_teoria'),
+    path('api/asignar-profesor-grupo/', views.api_asignar_profesor_grupo, name='api_asignar_profesor_grupo'),
+    path('api/lab-preview/', views.api_lab_preview, name='api_lab_preview'),
 
     # OTROS
     path('asignaciones/', views.ver_asignaciones, name='ver_asignaciones'),

@@ -218,11 +218,17 @@ def home(request):
 
     # --- 3. CARGAR DISPONIBILIDAD ---
     mis_disponibilidades = []
-    if usuario_id:
+    # Si admin/secretario ve horario de un profesor, mostrar disponibilidad de ESE profesor
+    # Si no, mostrar del usuario logueado
+    target_usuario_id = usuario_id
+    if es_vista_admin_profe and profesor_id_url:
+        target_usuario_id = profesor_id_url
+
+    if target_usuario_id:
         from .models import DisponibilidadDocente
         dispo_queryset = DisponibilidadDocente.objects.filter(
-            id_usuario_id=usuario_id,
-            id_anio=anio_obj 
+            id_usuario_id=target_usuario_id,
+            id_anio=anio_obj
         )
         mis_disponibilidades = [f"{d.id_bloque_id},{d.dia_semana}" for d in dispo_queryset]
 
@@ -313,6 +319,7 @@ def home(request):
         'hoja_actual_obj': hoja_actual,
         'profesores_all': profesores_all,
         'mis_disponibilidades': mis_disponibilidades,
+        'profesor_id_disponibilidad': target_usuario_id if es_vista_admin_profe else None,
         'es_vista_admin': False,
         'mallas': mallas,
         'profesor_id_url': profesor_id_url,
@@ -371,12 +378,20 @@ def eliminar_reserva(request, id_reserva):
     # Guardar hoja y anio ANTES de borrar para redirigir al mismo lugar
     hoja_id = reserva.hoja_id
     anio_id = reserva.hoja.anio_id if reserva.hoja else None
+    grupo_uuid = reserva.grupo_asignacion
 
     # Solo administrador puede borrar CUALQUIER cosa
     # Secretario y profesor solo pueden borrar sus propias reservas
     if rol == 'administrador' or reserva.nombre_profesor == nombre_actual:
-        reserva.delete()
-        messages.success(request, "Clase eliminada correctamente.")
+        if grupo_uuid:
+            # ELIMINAR TODO EL GRUPO (2 teoría + 1 lab)
+            count = AsignacionesClases.objects.filter(grupo_asignacion=grupo_uuid).count()
+            AsignacionesClases.objects.filter(grupo_asignacion=grupo_uuid).delete()
+            messages.success(request, f"¡Sección completa eliminada! ({count} bloques: Teoría + Lab)")
+        else:
+            # Registro antiguo sin grupo, solo borrar este
+            reserva.delete()
+            messages.success(request, "Clase eliminada correctamente.")
     else:
         messages.error(request, "No tienes permiso para borrar esta clase.")
 
@@ -733,6 +748,49 @@ def gestionar_anio_semestre(request):
     return redirect('home')
 
 
+@require_POST
+def eliminar_anio_academico(request, anio_id):
+    """Elimina un Año Académico y sus semestres asociados (solo si no tiene datos)"""
+    rol = str(request.session.get('usuario_rol', '')).lower()
+    if rol != 'administrador':
+        messages.error(request, "No tienes permisos para esta acción.")
+        return redirect('home')
+
+    anio = get_object_or_404(AnioAcademico, pk=anio_id)
+
+    # Verificar que no tenga semestres con datos
+    hojas = HojaSemestre.objects.filter(anio=anio)
+
+    # Verificar asignaciones
+    asignaciones = AsignacionesClases.objects.filter(hoja__in=hojas)
+    if asignaciones.exists():
+        messages.error(request, f"No se puede eliminar {anio.anio}: tiene asignaciones de clases registradas.")
+        return redirect('home')
+
+    # Verificar disponibilidades
+    dispo = DisponibilidadDocente.objects.filter(id_anio=anio)
+    if dispo.exists():
+        messages.error(request, f"No se puede eliminar {anio.anio}: tiene disponibilidades de profesores registradas.")
+        return redirect('home')
+
+    # Verificar si es el año activo
+    if anio.activo:
+        messages.error(request, f"No se puede eliminar {anio.anio}: es el período activo. Desactívalo primero.")
+        return redirect('home')
+
+    # Eliminar semestres primero (CASCADE no está en BD, hay que hacerlo manual)
+    hojas.delete()
+
+    # Guardar nombre para mensaje
+    anio_nombre = anio.anio
+
+    # Eliminar el año
+    anio.delete()
+
+    messages.success(request, f"Año {anio_nombre} eliminado correctamente.")
+    return redirect('home')
+
+
 def editar_reserva(request, id_reserva):
     if request.method == 'POST':
         reserva = get_object_or_404(AsignacionesClases, id_asignacion=id_reserva)
@@ -744,8 +802,21 @@ def editar_reserva(request, id_reserva):
 
         form = EditarReservaForm(request.POST, instance=reserva)
         if form.is_valid():
-            form.save()
-            messages.success(request, "¡Clase actualizada correctamente!")
+            # Verificar si se debe actualizar todo el grupo
+            actualizar_grupo = request.POST.get('actualizar_grupo') == 'on'
+            grupo_asignacion = request.POST.get('grupo_asignacion') or reserva.grupo_asignacion
+
+            if actualizar_grupo and grupo_asignacion:
+                # Actualizar todas las asignaciones del mismo grupo
+                profesor_nuevo = form.cleaned_data.get('id_profesor_asignado')
+                AsignacionesClases.objects.filter(grupo_asignacion=grupo_asignacion).update(
+                    id_profesor_asignado=profesor_nuevo,
+                    nombre_profesor=profesor_nuevo.nombre_completo if profesor_nuevo else 'SIN ASIGNAR'
+                )
+                messages.success(request, f"¡Profesor actualizado en TODO el grupo ({AsignacionesClases.objects.filter(grupo_asignacion=grupo_asignacion).count()} bloques: Teoría + Lab)!")
+            else:
+                form.save()
+                messages.success(request, "¡Clase actualizada correctamente!")
         else:
             for field, errors in form.errors.items():
                 for error in errors:
@@ -757,13 +828,18 @@ def guardar_disponibilidad(request):
     if request.method == 'POST':
         form = DisponibilidadForm(request.POST)
         if form.is_valid():
-            usuario_id = request.session.get('usuario_id')
+            # Permitir que admin/secretario marquen disponibilidad de OTRO profesor
+            # Si viene profesor_id en POST, usarlo; si no, usar usuario de sesión
+            profesor_id = request.POST.get('profesor_id')
+            if not profesor_id:
+                profesor_id = request.session.get('usuario_id')
+
             dia = form.cleaned_data['dia']
             bloque_id = form.cleaned_data['bloque_id']
             anio_id = form.cleaned_data['anio_id']
 
             dispo, created = DisponibilidadDocente.objects.get_or_create(
-                id_usuario_id=usuario_id,
+                id_usuario_id=profesor_id,
                 dia_semana=dia,
                 id_bloque_id=bloque_id,
                 id_anio_id=anio_id
@@ -890,8 +966,8 @@ def api_asignaturas_malla(request):
             if es_reserva:
                 continue
 
-            # Buscar TODAS las mallas con esta asignatura en este nivel (incluyendo la actual)
-            mallas_match = obtener_mallas_con_asignatura(a.id_asignatura, int(nivel), None)  # Sin excluir
+            # Buscar TODAS las mallas con esta asignatura (en cualquier nivel, para Match)
+            mallas_match = obtener_mallas_con_asignatura(a.id_asignatura, int(nivel), None, mismo_nivel=False)  # Sin excluir, buscar en todos los niveles
 
             # Construir lista: malla actual primero, luego las demás
             mallas_lista = []
@@ -919,6 +995,717 @@ def api_asignaturas_malla(request):
         return JsonResponse({'status': 'ok', 'asignaturas': resultado})
 
     return JsonResponse({'status': 'error', 'message': 'Método no permitido'})
+
+
+# =============================================
+# ASIGNACIÓN INTELIGENTE MANUAL (Admin) - NUEVO FLUJO
+# =============================================
+
+@require_POST
+def crear_asignacion_inteligente(request):
+    """
+    POST /asignacion-inteligente/
+    Crea asignación inteligente: 2 bloques teoría consecutivos + 1 lab opcional.
+    Valida: malla obligatoria, asignatura pertenece a malla+nivel, disponibilidad profesor.
+    """
+    from django.db import transaction
+    from .models import (
+        AsignacionesClases, Asignatura, MallaAsignaturaSemestre,
+        Salas, BloquesHorarios, HojaSemestre, DisponibilidadDocente, Usuarios
+    )
+
+    # 1. Obtener y validar datos
+    hoja_id = request.POST.get('hoja_id')
+    asignatura_id = request.POST.get('asignatura_id')
+    profesor_id = request.POST.get('profesor_id')  # puede ser "sin_asignar" o ID
+    sala_id = request.POST.get('sala_id')
+    requiere_lab = request.POST.get('requiere_lab') in ('true', 'on', '1', True)
+    bloque_inicio_id = request.POST.get('bloque_inicio_id')
+    dia = request.POST.get('dia')
+
+    if not all([hoja_id, asignatura_id, profesor_id, sala_id, bloque_inicio_id, dia]):
+        return JsonResponse({'status': 'error', 'message': 'Faltan parámetros requeridos'}, status=400)
+
+    hoja = get_object_or_404(HojaSemestre, pk=hoja_id)
+    anio = hoja.anio
+    nivel = _nivel_desde_hoja(hoja)  # 1, 2, 3... según nombre hoja
+
+    # 2. Validar malla seleccionada en header (viene en POST desde el modal)
+    malla_id = request.POST.get('malla_id')
+    if not malla_id:
+        return JsonResponse({'status': 'error', 'message': 'Debe seleccionar una malla en el filtro superior'}, status=400)
+
+    # 3. Validar que la asignatura pertenece a ESA malla + ESE nivel
+    try:
+        rel = MallaAsignaturaSemestre.objects.get(
+            malla_id=malla_id,
+            asignatura_id=asignatura_id,
+            nivel=nivel
+        )
+    except MallaAsignaturaSemestre.DoesNotExist:
+        return JsonResponse({'status': 'error', 'message': 'La asignatura no pertenece a la malla y nivel seleccionados'}, status=400)
+
+    asignatura = rel.asignatura
+
+    # 4. Validar disponibilidad del profesor (si no es "sin_asignar")
+    if profesor_id != 'sin_asignar':
+        try:
+            profesor = Usuarios.objects.get(pk=profesor_id)
+        except Usuarios.DoesNotExist:
+            return JsonResponse({'status': 'error', 'message': 'Profesor no encontrado'}, status=400)
+
+        # Necesita disponibilidad en AMBOS bloques teoría
+        bloques_necesarios = _obtener_bloques_consecutivos(bloque_inicio_id)
+        if len(bloques_necesarios) != 2:
+            return JsonResponse({'status': 'error', 'message': 'No hay bloque consecutivo disponible'}, status=400)
+
+        dispo_ok = DisponibilidadDocente.objects.filter(
+            id_usuario=profesor,
+            dia_semana=dia,
+            id_bloque__in=[b.id_bloque for b in bloques_necesarios],
+            id_anio=anio
+        ).count() == 2
+
+        if not dispo_ok:
+            return JsonResponse({
+                'status': 'error',
+                'message': f'Profesor no disponible en {dia} bloques {bloques_necesarios[0].etiqueta}-{bloques_necesarios[1].etiqueta}'
+            }, status=409)
+
+        nombre_profesor = profesor.nombre_completo
+        id_profesor_asignado = profesor
+    else:
+        nombre_profesor = "SIN ASIGNAR"
+        id_profesor_asignado = None
+
+    # 5. Validar sala teoría (permitir cualquier tipo; labs también pueden usarse para teoría si el admin lo decide)
+    sala_teoria = get_object_or_404(Salas, pk=sala_id)
+
+    # 6. Verificar que las celdas están libres
+    bloques_necesarios = _obtener_bloques_consecutivos(bloque_inicio_id)
+    if len(bloques_necesarios) != 2:
+        return JsonResponse({'status': 'error', 'message': 'No hay bloque consecutivo disponible'}, status=400)
+
+    # Verificar ocupación teoría
+    for b in bloques_necesarios:
+        if AsignacionesClases.objects.filter(
+            hoja=hoja, id_sala=sala_teoria, dia_semana=dia, id_bloque=b
+        ).exists():
+            return JsonResponse({'status': 'error', 'message': f'La sala ya está ocupada en {dia} {b.etiqueta}'}, status=409)
+
+    # 7. Crear en transacción atómica
+    try:
+        with transaction.atomic():
+            import uuid
+            color = _color_por_asignatura(asignatura.id_asignatura)
+            creadas = []
+            # Generar UUID único para este grupo (2 teoría + 1 lab)
+            grupo_uuid = uuid.uuid4()
+
+            # Teoría: 2 bloques consecutivos
+            for b in bloques_necesarios:
+                a = AsignacionesClases.objects.create(
+                    id_sala=sala_teoria,
+                    id_bloque=b,
+                    dia_semana=dia,
+                    nombre_curso=f"{asignatura.nombre} C1 ({rel.malla.codigo}) (Teoría)",
+                    nombre_profesor=nombre_profesor,
+                    id_profesor_asignado=id_profesor_asignado,
+                    hoja=hoja,
+                    color_hex=color,
+                    grupo_asignacion=grupo_uuid,
+                )
+                creadas.append(a.id_asignacion)
+
+            # Lab opcional
+            if requiere_lab:
+                # Pasar profesor_id para validar disponibilidad en lab (si no es "sin_asignar")
+                prof_id_para_lab = profesor_id if profesor_id != 'sin_asignar' else None
+                sala_lab = _buscar_sala_lab_libre(hoja, dia, bloques_necesarios, anio, prof_id_para_lab)
+                if not sala_lab:
+                    if prof_id_para_lab:
+                        raise Exception('No hay sala de laboratorio disponible para el profesor seleccionado (verifique su disponibilidad en días/bloques no adyacentes a teoría)')
+                    raise Exception('No hay sala de laboratorio disponible en ningún día (no adyacente a teoría)')
+
+                b_lab = _buscar_bloque_lab_libre(hoja, dia, sala_lab, bloques_necesarios, anio, prof_id_para_lab)
+                if not b_lab:
+                    if prof_id_para_lab:
+                        raise Exception('No hay bloque de laboratorio libre para el profesor seleccionado (verifique su disponibilidad en días/bloques no adyacentes a teoría)')
+                    raise Exception('No hay bloque de laboratorio libre en ningún día (no adyacente a teoría)')
+
+                # Usar el día y bloque que eligió la búsqueda (puede ser otro día)
+                dia_lab = getattr(sala_lab, '_dia_lab_elegido', dia)
+
+                a_lab = AsignacionesClases.objects.create(
+                    id_sala=sala_lab,
+                    id_bloque=b_lab,
+                    dia_semana=dia_lab,
+                    nombre_curso=f"{asignatura.nombre} C1 ({rel.malla.codigo}) (Lab)",
+                    nombre_profesor=nombre_profesor,
+                    id_profesor_asignado=id_profesor_asignado,
+                    hoja=hoja,
+                    color_hex=color,
+                    grupo_asignacion=grupo_uuid,
+                )
+                creadas.append(a_lab.id_asignacion)
+
+        return JsonResponse({
+            'status': 'ok',
+            'message': f'✅ Asignación creada: {len(creadas)} bloques',
+            'creadas': creadas,
+            'grupo_asignacion': str(grupo_uuid)
+        })
+
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return JsonResponse({'status': 'error', 'message': str(e), 'traceback': traceback.format_exc()}, status=500)
+
+
+def _nivel_desde_hoja(hoja):
+    """Extrae nivel del nombre de hoja: '3° Semestre' -> 3"""
+    import re
+    match = re.search(r'(\d+)', hoja.nombre)
+    return int(match.group(1)) if match else 1
+
+
+def _obtener_bloques_consecutivos(bloque_inicio_id):
+    """Retorna lista [bloque_inicio, bloque_siguiente] o [] si no hay consecutivo"""
+    from .models import BloquesHorarios
+    bloques = list(BloquesHorarios.objects.all().order_by('hora_inicio'))
+    for i, b in enumerate(bloques):
+        if b.id_bloque == int(bloque_inicio_id):
+            if i + 1 < len(bloques):
+                return [b, bloques[i + 1]]
+            return []
+    return []
+
+
+def _buscar_sala_lab_libre(hoja, dia_teoria, bloques_teoria, anio, profesor_id=None):
+    """
+    Busca sala tipo Laboratorio libre en CUALQUIER día (Lun-Sáb),
+    en un bloque NO adyacente a los bloques de teoría.
+    Si se proporciona profesor_id, filtra por disponibilidad del profesor.
+    Prioridad:
+    - Caso A: Días donde el profesor TIENE disponibilidad (y no es el día de teoría)
+    - Caso B: Día de teoría (si profesor disponible en bloques no adyacentes)
+    - Caso C: Cualquier otro día
+    """
+    from .models import Salas, AsignacionesClases, BloquesHorarios, DisponibilidadDocente, Usuarios
+    import random
+
+    salas_lab = list(Salas.objects.filter(tipo_sala__iexact='Laboratorio'))
+    if not salas_lab:
+        return None
+
+    # Bloques prohibidos: los 2 de teoría + adyacentes (antes y después)
+    # SOLO aplican al día de teoría (para evitar lab adyacente a teoría en MISMO día)
+    indices_prohibidos_teoria = {
+        bloques_teoria[0].id_bloque - 1, bloques_teoria[0].id_bloque,
+        bloques_teoria[1].id_bloque, bloques_teoria[1].id_bloque + 1
+    }
+    bloques_ordenados = list(BloquesHorarios.objects.all().order_by('hora_inicio'))
+    dias_semana = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
+
+    # Si hay profesor_id válido, obtener su disponibilidad y conflictos
+    profesor_disponibilidad = set()
+    profesor_conflictos = set()
+    if profesor_id and profesor_id != 'sin_asignar':
+        try:
+            profesor = Usuarios.objects.get(pk=profesor_id)
+            # Disponibilidad del profesor en este año
+            dispo_qs = DisponibilidadDocente.objects.filter(
+                id_usuario=profesor, id_anio=anio
+            ).values('dia_semana', 'id_bloque')
+            for d in dispo_qs:
+                profesor_disponibilidad.add((d['dia_semana'], d['id_bloque']))
+
+            # Conflictos: asignaciones existentes del profesor en esta hoja
+            conflictos_qs = AsignacionesClases.objects.filter(
+                hoja=hoja, id_profesor_asignado=profesor
+            ).values('dia_semana', 'id_bloque')
+            for c in conflictos_qs:
+                profesor_conflictos.add((c['dia_semana'], c['id_bloque']))
+        except Usuarios.DoesNotExist:
+            pass
+
+    # Prioridad de días
+    dias_ordenados = []
+    if profesor_id and profesor_id != 'sin_asignar':
+        # Días con disponibilidad del profesor (excluyendo día de teoría)
+        # En días DISTINTOS al de teoría, NO aplicar indices_prohibidos_teoria
+        dias_con_dispo = set()
+        for dia, bloque in profesor_disponibilidad:
+            if dia != dia_teoria:
+                # En otros días, cualquier bloque disponible sirve
+                dias_con_dispo.add(dia)
+            else:
+                # En día de teoría, solo bloques NO adyacentes
+                if bloque not in indices_prohibidos_teoria:
+                    dias_con_dispo.add(dia)
+
+        # Orden: días con dispo primero (aleatorio), luego día teoría, luego resto
+        dias_lista_con_dispo = list(dias_con_dispo)
+        random.shuffle(dias_lista_con_dispo)
+        dias_ordenados.extend(dias_lista_con_dispo)
+
+        # Día de teoría (si no está ya)
+        if dia_teoria not in dias_ordenados:
+            dias_ordenados.append(dia_teoria)
+
+        # Resto de días
+        for d in dias_semana:
+            if d not in dias_ordenados:
+                dias_ordenados.append(d)
+    else:
+        # Sin profesor: orden aleatorio normal
+        dias_ordenados = dias_semana[:]
+        random.shuffle(dias_ordenados)
+
+    random.shuffle(salas_lab)
+
+    for sala in salas_lab:
+        for dia in dias_ordenados:
+            for b in bloques_ordenados:
+                # Solo aplicar bloques prohibidos en el día de teoría
+                if dia == dia_teoria and b.id_bloque in indices_prohibidos_teoria:
+                    continue
+
+                # Verificar disponibilidad de sala
+                if AsignacionesClases.objects.filter(
+                    hoja=hoja, id_sala=sala, dia_semana=dia, id_bloque=b
+                ).exists():
+                    continue
+
+                # Si hay profesor, validar disponibilidad y conflictos
+                if profesor_id and profesor_id != 'sin_asignar':
+                    if (dia, b.id_bloque) not in profesor_disponibilidad:
+                        continue
+                    if (dia, b.id_bloque) in profesor_conflictos:
+                        continue
+
+                # Guardar el día elegido para que _buscar_bloque_lab_libre lo use
+                sala._dia_lab_elegido = dia
+                return sala
+    return None
+
+
+def _buscar_bloque_lab_libre(hoja, dia_teoria, sala_lab, bloques_teoria, anio, profesor_id=None):
+    """
+    Busca bloque libre en sala_lab, en CUALQUIER día (usando el día que eligió _buscar_sala_lab_libre),
+    en un bloque NO adyacente a teoría.
+    Si se proporciona profesor_id, filtra por disponibilidad del profesor.
+    """
+    from .models import BloquesHorarios, AsignacionesClases, DisponibilidadDocente, Usuarios
+
+    # Bloques prohibidos: los 2 de teoría + adyacentes (antes y después)
+    # SOLO aplican al día de teoría (para evitar lab adyacente a teoría en MISMO día)
+    indices_prohibidos_teoria = {
+        bloques_teoria[0].id_bloque - 1, bloques_teoria[0].id_bloque,
+        bloques_teoria[1].id_bloque, bloques_teoria[1].id_bloque + 1
+    }
+    bloques_ordenados = list(BloquesHorarios.objects.all().order_by('hora_inicio'))
+
+    # Usar el día que se eligió al buscar la sala (guardado en _dia_lab_elegido)
+    dia_lab = getattr(sala_lab, '_dia_lab_elegido', dia_teoria)
+
+    # Si hay profesor_id válido, obtener su disponibilidad y conflictos para este día/bloque
+    profesor_disponibilidad = set()
+    profesor_conflictos = set()
+    if profesor_id and profesor_id != 'sin_asignar':
+        try:
+            profesor = Usuarios.objects.get(pk=profesor_id)
+            dispo_qs = DisponibilidadDocente.objects.filter(
+                id_usuario=profesor, id_anio=anio
+            ).values('dia_semana', 'id_bloque')
+            for d in dispo_qs:
+                profesor_disponibilidad.add((d['dia_semana'], d['id_bloque']))
+
+            conflictos_qs = AsignacionesClases.objects.filter(
+                hoja=hoja, id_profesor_asignado=profesor
+            ).values('dia_semana', 'id_bloque')
+            for c in conflictos_qs:
+                profesor_conflictos.add((c['dia_semana'], c['id_bloque']))
+        except Usuarios.DoesNotExist:
+            pass
+
+    for b in bloques_ordenados:
+        # Solo aplicar bloques prohibidos en el día de teoría
+        if dia_lab == dia_teoria and b.id_bloque in indices_prohibidos_teoria:
+            continue
+        if AsignacionesClases.objects.filter(
+            hoja=hoja, id_sala=sala_lab, dia_semana=dia_lab, id_bloque=b
+        ).exists():
+            continue
+
+        # Si hay profesor, validar disponibilidad y conflictos
+        if profesor_id and profesor_id != 'sin_asignar':
+            if (dia_lab, b.id_bloque) not in profesor_disponibilidad:
+                continue
+            if (dia_lab, b.id_bloque) in profesor_conflictos:
+                continue
+
+        # Guardar día del lab para usar en la creación
+        sala_lab._bloque_lab_elegido = b
+        sala_lab._dia_lab_elegido = dia_lab
+        return b
+    return None
+
+
+def _color_por_asignatura(asignatura_id):
+    """Genera color determinista por ID de asignatura"""
+    hash_val = hash(asignatura_id)
+    r = (hash_val & 0xFF0000) >> 16
+    g = (hash_val & 0x00FF00) >> 8
+    b = hash_val & 0x0000FF
+    return f'#{r:02x}{g:02x}{b:02x}'
+
+
+def api_lab_preview(request):
+    """
+    GET /api/lab-preview/?hoja_id=X&dia=Y&bloque_inicio_id=Z&anio_id=W&profesor_id=P (opcional)
+    Retorna preview de qué día/bloque usaría el algoritmo para el laboratorio.
+    Si se proporciona profesor_id, filtra por disponibilidad del profesor.
+    """
+    from .models import HojaSemestre, Salas, BloquesHorarios, AsignacionesClases, DisponibilidadDocente, Usuarios
+    import random
+
+    hoja_id = request.GET.get('hoja_id')
+    dia_teoria = request.GET.get('dia')
+    bloque_inicio_id = request.GET.get('bloque_inicio_id')
+    anio_id = request.GET.get('anio_id')
+    profesor_id = request.GET.get('profesor_id')  # opcional
+
+    if not all([hoja_id, dia_teoria, bloque_inicio_id, anio_id]):
+        return JsonResponse({'status': 'error', 'message': 'Faltan parámetros'}, status=400)
+
+    try:
+        hoja = HojaSemestre.objects.get(pk=hoja_id)
+        anio = hoja.anio
+    except HojaSemestre.DoesNotExist:
+        return JsonResponse({'status': 'error', 'message': 'Hoja no encontrada'}, status=404)
+
+    # Obtener bloques consecutivos (teoría)
+    bloques = list(BloquesHorarios.objects.all().order_by('hora_inicio'))
+    bloques_teoria = []
+    for i, b in enumerate(bloques):
+        if b.id_bloque == int(bloque_inicio_id):
+            if i + 1 < len(bloques):
+                bloques_teoria = [b, bloques[i + 1]]
+            break
+
+    if len(bloques_teoria) != 2:
+        return JsonResponse({'status': 'ok', 'preview': None})
+
+    # Bloques prohibidos: los 2 de teoría + adyacentes (antes y después)
+    # SOLO aplican al día de teoría (para evitar lab adyacente a teoría en MISMO día)
+    indices_prohibidos_teoria = {
+        bloques_teoria[0].id_bloque - 1, bloques_teoria[0].id_bloque,
+        bloques_teoria[1].id_bloque, bloques_teoria[1].id_bloque + 1
+    }
+    bloques_ordenados = list(BloquesHorarios.objects.all().order_by('hora_inicio'))
+    dias_semana = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
+
+    salas_lab = list(Salas.objects.filter(tipo_sala__iexact='Laboratorio'))
+    if not salas_lab:
+        return JsonResponse({'status': 'ok', 'preview': None})
+
+    # Si hay profesor_id válido, obtener su disponibilidad y conflictos
+    profesor_disponibilidad = set()
+    profesor_conflictos = set()
+    if profesor_id and profesor_id != 'sin_asignar':
+        try:
+            profesor = Usuarios.objects.get(pk=profesor_id)
+            # Disponibilidad del profesor en este año
+            dispo_qs = DisponibilidadDocente.objects.filter(
+                id_usuario=profesor, id_anio=anio
+            ).values('dia_semana', 'id_bloque')
+            for d in dispo_qs:
+                profesor_disponibilidad.add((d['dia_semana'], d['id_bloque']))
+
+            # Conflictos: asignaciones existentes del profesor en esta hoja
+            # (evitar doble booking en mismo día/bloque)
+            conflictos_qs = AsignacionesClases.objects.filter(
+                hoja=hoja, id_profesor_asignado=profesor
+            ).values('dia_semana', 'id_bloque')
+            for c in conflictos_qs:
+                profesor_conflictos.add((c['dia_semana'], c['id_bloque']))
+        except Usuarios.DoesNotExist:
+            pass  # Si no existe, ignorar filtro de profesor
+
+    # Prioridad de días:
+    # Caso A: Días donde el profesor TIENE disponibilidad (y no es el día de teoría)
+    # Caso B: Día de teoría (si profesor disponible en bloques no adyacentes)
+    # Caso C: Cualquier otro día
+
+    dias_ordenados = []
+    if profesor_id and profesor_id != 'sin_asignar':
+        # Días con disponibilidad del profesor (excluyendo día de teoría)
+        # En días DISTINTOS al de teoría, NO aplicar indices_prohibidos_teoria
+        dias_con_dispo = set()
+        for dia, bloque in profesor_disponibilidad:
+            if dia != dia_teoria:
+                # En otros días, cualquier bloque disponible sirve
+                dias_con_dispo.add(dia)
+            else:
+                # En día de teoría, solo bloques NO adyacentes
+                if bloque not in indices_prohibidos_teoria:
+                    dias_con_dispo.add(dia)
+
+        # Orden: días con dispo primero (aleatorio), luego día teoría, luego resto
+        dias_lista_con_dispo = list(dias_con_dispo)
+        random.shuffle(dias_lista_con_dispo)
+        dias_ordenados.extend(dias_lista_con_dispo)
+
+        # Día de teoría (si no está ya)
+        if dia_teoria not in dias_ordenados:
+            dias_ordenados.append(dia_teoria)
+
+        # Resto de días
+        for d in dias_semana:
+            if d not in dias_ordenados:
+                dias_ordenados.append(d)
+    else:
+        # Sin profesor: orden aleatorio normal
+        dias_ordenados = dias_semana[:]
+        random.shuffle(dias_ordenados)
+
+    random.shuffle(salas_lab)
+
+    for sala in salas_lab:
+        for dia in dias_ordenados:
+            for b in bloques_ordenados:
+                # Solo aplicar bloques prohibidos en el día de teoría
+                if dia == dia_teoria and b.id_bloque in indices_prohibidos_teoria:
+                    continue
+
+                # Verificar disponibilidad de sala
+                if AsignacionesClases.objects.filter(
+                    hoja=hoja, id_sala=sala, dia_semana=dia, id_bloque=b
+                ).exists():
+                    continue
+
+                # Si hay profesor, validar disponibilidad y conflictos
+                if profesor_id and profesor_id != 'sin_asignar':
+                    # Debe tener disponibilidad en este día/bloque
+                    if (dia, b.id_bloque) not in profesor_disponibilidad:
+                        continue
+                    # No debe tener conflicto (otra clase en mismo día/bloque)
+                    if (dia, b.id_bloque) in profesor_conflictos:
+                        continue
+
+                # Determinar caso para logging/debug
+                caso = 'C'
+                if profesor_id and profesor_id != 'sin_asignar':
+                    if dia != dia_teoria and (dia, b.id_bloque) in profesor_disponibilidad:
+                        caso = 'A'
+                    elif dia == dia_teoria and (dia, b.id_bloque) in profesor_disponibilidad:
+                        caso = 'B'
+
+                return JsonResponse({
+                    'status': 'ok',
+                    'preview': {
+                        'dia': dia,
+                        'bloque_id': b.id_bloque,
+                        'bloque_etiqueta': b.etiqueta,
+                        'sala': sala.nombre_sala,
+                        'caso': caso
+                    }
+                })
+
+    return JsonResponse({'status': 'ok', 'preview': None, 'message': 'Sin disponibilidad para laboratorio con los criterios actuales'})
+
+
+def api_asignaturas_malla_nivel(request):
+    """
+    GET /api/asignaturas-malla-nivel/?malla_id=X&nivel=Y
+    Retorna SOLO asignaturas de ESA malla en ESE nivel.
+    """
+    malla_id = request.GET.get('malla_id')
+    nivel = request.GET.get('nivel')
+
+    if not malla_id or not nivel:
+        return JsonResponse({'status': 'error', 'message': 'Faltan malla_id o nivel'}, status=400)
+
+    from .models import MallaAsignaturaSemestre, Asignatura
+    rels = MallaAsignaturaSemestre.objects.filter(
+        malla_id=malla_id,
+        nivel=int(nivel)
+    ).select_related('asignatura').order_by('asignatura__codigo')
+
+    asignaturas = [
+        {'id': r.asignatura.id_asignatura, 'codigo': r.asignatura.codigo, 'nombre': r.asignatura.nombre}
+        for r in rels
+    ]
+
+    return JsonResponse({'status': 'ok', 'asignaturas': asignaturas})
+
+
+@require_POST
+def api_validar_disponibilidad(request):
+    """
+    POST /api/validar-disponibilidad/
+    Body: {profesor_id, dia, bloque_inicio_id, anio_id}
+    Valida disponibilidad en bloque_inicio Y bloque_inicio+1 (2 consecutivos).
+    """
+    import json
+    from .models import DisponibilidadDocente, BloquesHorarios, Usuarios
+
+    try:
+        data = json.loads(request.body.decode('utf-8'))
+    except json.JSONDecodeError:
+        return JsonResponse({'status': 'error', 'message': 'JSON inválido'}, status=400)
+
+    profesor_id = data.get('profesor_id')
+    dia = data.get('dia')
+    bloque_inicio_id = data.get('bloque_inicio_id')
+    anio_id = data.get('anio_id')
+
+    if not all([profesor_id, dia, bloque_inicio_id, anio_id]):
+        return JsonResponse({'status': 'error', 'message': 'Faltan parámetros'}, status=400)
+
+    if profesor_id == 'sin_asignar':
+        return JsonResponse({'status': 'ok', 'disponible': True})
+
+    # Obtener los 2 bloques consecutivos
+    bloques = list(BloquesHorarios.objects.all().order_by('hora_inicio'))
+    bloques_necesarios = []
+    for i, b in enumerate(bloques):
+        if b.id_bloque == int(bloque_inicio_id):
+            if i + 1 < len(bloques):
+                bloques_necesarios = [b, bloques[i + 1]]
+            break
+
+    if len(bloques_necesarios) != 2:
+        return JsonResponse({'status': 'error', 'message': 'No hay bloque consecutivo'}, status=400)
+
+    # Validar disponibilidad en AMBOS bloques
+    dispo = DisponibilidadDocente.objects.filter(
+        id_usuario_id=profesor_id,
+        dia_semana=dia,
+        id_bloque__in=[b.id_bloque for b in bloques_necesarios],
+        id_anio_id=anio_id
+    ).count()
+
+    disponible = (dispo == 2)
+    mensaje = 'Disponible en ambos bloques' if disponible else 'No disponible en uno o ambos bloques'
+
+    return JsonResponse({
+        'status': 'ok',
+        'disponible': disponible,
+        'mensaje': mensaje,
+        'bloques_requeridos': [b.etiqueta for b in bloques_necesarios]
+    })
+
+
+# =============================================
+# APIs ADICIONALES PARA ASIGNACIÓN INTELIGENTE
+# =============================================
+
+def api_hoja_info(request):
+    """
+    GET /api/hoja-info/?hoja_id=X
+    Retorna anio_id y nivel de una hoja.
+    """
+    hoja_id = request.GET.get('hoja_id')
+    if not hoja_id:
+        return JsonResponse({'status': 'error', 'message': 'Falta hoja_id'}, status=400)
+
+    from .models import HojaSemestre
+    hoja = get_object_or_404(HojaSemestre, pk=hoja_id)
+
+    # Extraer nivel del nombre: "3° Semestre" -> 3
+    import re
+    match = re.search(r'(\d+)', hoja.nombre)
+    nivel = int(match.group(1)) if match else 1
+
+    return JsonResponse({
+        'status': 'ok',
+        'anio_id': hoja.anio_id,
+        'anio': hoja.anio.anio,
+        'nivel': nivel
+    })
+
+
+def api_profesores_disponibles(request):
+    """
+    GET /api/profesores-disponibles/
+    Retorna lista de profesores para selector.
+    """
+    from .models import Usuarios
+    profesores = Usuarios.objects.filter(rol__iexact='profesor').order_by('nombre_completo').values('id_usuario', 'nombre_completo', 'correo_electronico')
+
+    return JsonResponse({
+        'status': 'ok',
+        'profesores': list(profesores)
+    })
+
+
+@require_POST
+def api_asignar_profesor_grupo(request):
+    """
+    POST /api/asignar-profesor-grupo/
+    Body: {grupo_asignacion, profesor_id} (profesor_id puede ser "sin_asignar")
+    Actualiza TODOS los bloques del grupo (2 teoría + lab) con el mismo profesor.
+    """
+    import json
+    from .models import AsignacionesClases, Usuarios
+
+    try:
+        data = json.loads(request.body.decode('utf-8'))
+    except json.JSONDecodeError:
+        return JsonResponse({'status': 'error', 'message': 'JSON inválido'}, status=400)
+
+    grupo_uuid = data.get('grupo_asignacion')
+    profesor_id = data.get('profesor_id')
+
+    if not grupo_uuid:
+        return JsonResponse({'status': 'error', 'message': 'Falta grupo_asignacion'}, status=400)
+
+    # Buscar todas las asignaciones de este grupo
+    asignaciones = AsignacionesClases.objects.filter(grupo_asignacion=grupo_uuid)
+    if not asignaciones.exists():
+        return JsonResponse({'status': 'error', 'message': 'Grupo no encontrado'}, status=404)
+
+    # Validar profesor si no es "sin_asignar"
+    id_profesor_asignado = None
+    nombre_profesor = "SIN ASIGNAR"
+
+    if profesor_id and profesor_id != 'sin_asignar':
+        try:
+            profesor = Usuarios.objects.get(pk=profesor_id)
+            id_profesor_asignado = profesor
+            nombre_profesor = profesor.nombre_completo
+        except Usuarios.DoesNotExist:
+            return JsonResponse({'status': 'error', 'message': 'Profesor no encontrado'}, status=400)
+
+    # Actualizar todas las asignaciones del grupo
+    actualizadas = asignaciones.update(
+        nombre_profesor=nombre_profesor,
+        id_profesor_asignado=id_profesor_asignado
+    )
+
+    return JsonResponse({
+        'status': 'ok',
+        'message': f'✅ Profesor asignado a {actualizadas} bloques del grupo',
+        'actualizadas': actualizadas
+    })
+
+
+def api_salas_teoria(request):
+    """
+    GET /api/salas-teoria/
+    Retorna TODAS las salas (incluye laboratorios para que se vean en grupos pinned).
+    """
+    from .models import Salas
+    salas = Salas.objects.all().order_by('nombre_sala').values(
+        'id_sala', 'nombre_sala', 'tipo_sala', 'capacidad', 'id_edificio_id', 'id_edificio__id_sede_id'
+    )
+
+    return JsonResponse({
+        'status': 'ok',
+        'salas': list(salas)
+    })
 
 
 # =============================================

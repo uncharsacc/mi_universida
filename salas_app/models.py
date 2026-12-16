@@ -87,25 +87,28 @@ class AsignacionesClases(models.Model):
     id_bloque = models.ForeignKey(BloquesHorarios, on_delete=models.DO_NOTHING, db_column='id_bloque')
     dia_semana = models.CharField(max_length=15)
     nombre_curso = models.CharField(max_length=100)
-    
+
     # Mantenemos este para compatibilidad con lo que ya tienes
     nombre_profesor = models.CharField(max_length=100)
-    
+
     # --- NUEVOS CAMPOS PARA EL ROL ADMINISTRATIVO ---
-    
+
     # 1. Relación real con el usuario para poder buscar profes
     id_profesor_asignado = models.ForeignKey(
-        'Usuarios', 
-        on_delete=models.SET_NULL, 
-        null=True, 
+        'Usuarios',
+        on_delete=models.SET_NULL,
+        null=True,
         blank=True,
         db_column='id_profesor_asignado_id'
     )
-    
+
     # 2. El nombre de la "Hoja" (Semestre)
-    hoja = models.ForeignKey(HojaSemestre, on_delete=models.CASCADE, null=True)    
+    hoja = models.ForeignKey(HojaSemestre, on_delete=models.CASCADE, null=True)
     # 3. Color único para diferenciar ramos en la vista comprimida
     color_hex = models.CharField(max_length=7, default="#0d6efd")
+
+    # 4. Grupo de asignación (vincula 2 teoría + 1 lab del mismo curso)
+    grupo_asignacion = models.UUIDField(null=True, blank=True, db_column='grupo_asignacion')
 
     class Meta:
             db_table = 'asignaciones_clases'

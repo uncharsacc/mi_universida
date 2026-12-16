@@ -1,6 +1,0 @@
-{
-  "session_id": "55c46acb-5e59-4f13-84ab-04c071ef3d4f",
-  "original_prompt": "claude mcp add --scope user db-salas -e MCP_DATABASE_URL=postgres://postgres:Lokillo_90@localhost:5432/gestion_universidad -- npx -y mcp-database",
-  "timestamp": "2026-11-17T11:23:25.030Z",
-  "git_commit": "ab698d21bad23f87627792dc7f008ee89c44be4b"
-}

@@ -8,6 +8,7 @@
             </div>
             <form id="formEditar" method="POST" action="" novalidate>
                 {% csrf_token %}
+                <input type="hidden" id="edit_grupo_asignacion" name="grupo_asignacion">
                 <div class="modal-body">
                     <div class="mb-3">
                         <label for="edit_curso" class="form-label">Asignatura</label>
@@ -18,11 +19,27 @@
                     <div class="mb-3">
                         <label class="form-label">Profesor</label>
                         {% if rol|lower == 'administrador' %}
-                            <select id="edit_profesor_select" name="id_profesor" class="form-select">
-                                {% for p in profesores_all %}
-                                    <option value="{{ p.id_usuario }}">{{ p.nombre_completo }}</option>
-                                {% endfor %}
-                            </select>
+                            <div class="d-flex gap-2 flex-wrap">
+                                <select id="edit_profesor_select" name="id_profesor_asignado" class="form-select" style="flex: 1; min-width: 200px;">
+                                    <option value="">SIN ASIGNAR</option>
+                                    {% for p in profesores_all %}
+                                        <option value="{{ p.id_usuario }}">{{ p.nombre_completo }}</option>
+                                    {% endfor %}
+                                </select>
+                                <button type="button" class="btn btn-brand" id="btnAsignarProfesorGrupo" onclick="asignarProfesorAGrupo()">
+                                    <i class="bi bi-people-fill me-1"></i> Asignar a TODO el grupo (Teoría + Lab)
+                                </button>
+                            </div>
+                            <div class="form-text">Selecciona un profesor y dale a "Asignar a TODO el grupo" para actualizar Teoría (2 bloques) + Lab de una vez.</div>
+
+                            {# Checkbox para actualizar todo el grupo al guardar #}
+                            <div class="form-check mt-2">
+                                <input class="form-check-input" type="checkbox" id="edit_actualizar_grupo" name="actualizar_grupo">
+                                <label class="form-check-label" for="edit_actualizar_grupo">
+                                    <i class="bi bi-diagram-3 me-1"></i> Aplicar cambio a TODO el grupo (Teoría + Lab) al guardar
+                                </label>
+                            </div>
+                            <div id="edit_grupo_info" class="form-text text-muted" style="display: none;"></div>
                         {% else %}
                             <input type="text" id="edit_profe_nombre" class="form-control" readonly style="background: var(--color-surface-subtle);">
                         {% endif %}
@@ -50,10 +67,10 @@
                 <div class="modal-footer">
                     {% if rol|lower == 'administrador' %}
                         <button type="button" class="btn btn-outline-danger" onclick="confirmarEliminarDesdeModal()">
-                            <i class="bi bi-trash me-1"></i> Eliminar
+                            <i class="bi bi-trash me-1"></i> Eliminar sección completa (Teoría + Lab)
                         </button>
                         <button type="submit" class="btn btn-brand">
-                            <i class="bi bi-check-lg me-1"></i> Guardar Cambios
+                            <i class="bi bi-check-lg me-1"></i> Guardar Cambios (solo este bloque)
                         </button>
                     {% else %}
                         <button type="button" class="btn btn-secondary w-100" data-bs-dismiss="modal">

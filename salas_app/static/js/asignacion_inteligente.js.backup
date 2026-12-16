@@ -1,0 +1,896 @@
+/**
+ * Asignación Inteligente Manual (Admin)
+ * Modal UX: malla obligatoria desde header → asignaturas filtradas → validación disponibilidad profe en tiempo real
+ * Auto-bloques consecutivos (2 teoría + 1 lab opcional)
+ */
+
+import { filterSalas, normalize } from './salaTypeaheadCore.js';
+
+// Estado del modal
+let estado = {
+    mallaId: null,
+    nivel: null,
+    anioId: null,
+    hojaId: null,
+    dia: null,
+    bloqueInicioId: null,
+    bloquesConsecutivos: [],
+    salaTeoriaId: null,
+    profesorId: null,
+    asignaturaId: null,
+    requiereLab: true
+};
+
+// Cache de datos
+let cache = {
+    profesores: [],
+    salasTeoria: [],
+    asignaturas: []
+};
+
+// DOM Elements
+const els = {};
+
+// Normalize para profesores (distinto: quita guiones también)
+function normalizeProfe(str) {
+    return str.toLowerCase().replace(/[\-\s\.]/g, '');
+}
+
+// Calcula score de coincidencia para profesores
+function getProfeMatchScore(nombre, q) {
+    if (q === '') return { matches: true, score: 4 };
+    if (nombre === q) return { matches: true, score: 4 };
+    if (nombre.startsWith(q)) return { matches: true, score: 3 };
+    if (nombre.includes(q)) return { matches: true, score: 2 };
+    return { matches: false, score: 0 };
+}
+
+// ============================================
+// TYPEAHEAD PROFESOR (Modal Añadir Ramo)
+// ============================================
+function initProfeTypeahead() {
+    const select = document.getElementById('ai_profesor_id');
+    const input = document.getElementById('ai_profesor_input');
+    const dropdown = document.getElementById('ai_profesor_dropdown');
+    const itemsContainer = document.getElementById('ai_profesor_items');
+    const clearBtn = document.getElementById('ai_profesor_clear');
+    const container = document.getElementById('aiProfeContainer');
+    const emptyState = dropdown.querySelector('.typeahead-empty');
+
+    if (!select || !input || !dropdown || !itemsContainer) return;
+
+    let selectedIndex = -1;
+    let filteredItems = [];
+
+    function showDropdown() {
+        dropdown.style.display = 'block';
+        updateFilter('');
+    }
+    function hideDropdown() {
+        dropdown.style.display = 'none';
+        selectedIndex = -1;
+        clearSelection();
+    }
+    function clearSelection() {
+        itemsContainer.querySelectorAll('.typeahead-item').forEach(item => item.classList.remove('active'));
+    }
+    function updateFilter(query) {
+        const q = normalizeProfe(query);
+        filteredItems = [];
+        itemsContainer.querySelectorAll('.typeahead-item').forEach(item => {
+            const nombre = normalizeProfe(item.dataset.profeNombre);
+            const result = getProfeMatchScore(nombre, q);
+            item.style.setProperty('display', result.matches ? 'flex' : 'none', 'important');
+            if (result.matches) {
+                item.dataset.matchScore = result.score;
+                filteredItems.push(item);
+            }
+        });
+        filteredItems.sort((a, b) => (b.dataset.matchScore || 0) - (a.dataset.matchScore || 0));
+        emptyState.classList.toggle('d-none', !(q !== '' && filteredItems.length === 0));
+        selectedIndex = -1;
+    }
+    function selectItem(item) {
+        const profeId = item.dataset.profeId;
+        const profeNombre = item.dataset.profeNombre;
+        input.value = profeNombre;
+        clearBtn.classList.remove('d-none');
+        hideDropdown();
+        select.value = profeId;
+        estado.profesorId = profeId;
+        if (profeId !== 'sin_asignar' && estado.bloqueInicioId && estado.anioId) {
+            validarDisponibilidadProfesor();
+        } else {
+            els.disponibilidadFeedback.textContent = '';
+            els.disponibilidadFeedback.className = 'form-text';
+        }
+        validarFormulario();
+    }
+    function navigate(direction) {
+        if (filteredItems.length === 0) return;
+        clearSelection();
+        if (direction === 'down') selectedIndex = (selectedIndex + 1) % filteredItems.length;
+        else if (direction === 'up') selectedIndex = (selectedIndex - 1 + filteredItems.length) % filteredItems.length;
+        const selectedItem = filteredItems[selectedIndex];
+        if (selectedItem) {
+            selectedItem.classList.add('active');
+            selectedItem.scrollIntoView({ block: 'nearest' });
+        }
+    }
+    input.addEventListener('focus', showDropdown);
+    input.addEventListener('click', showDropdown);
+    input.addEventListener('input', (e) => updateFilter(e.target.value));
+    clearBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        input.value = '';
+        clearBtn.classList.add('d-none');
+        updateFilter('');
+        select.value = 'sin_asignar';
+        estado.profesorId = 'sin_asignar';
+        els.disponibilidadFeedback.textContent = '';
+        els.disponibilidadFeedback.className = 'form-text';
+        validarFormulario();
+        input.focus();
+    });
+    input.addEventListener('keydown', (e) => {
+        if (dropdown.style.display === 'none') return;
+        switch (e.key) {
+            case 'Escape': hideDropdown(); input.blur(); break;
+            case 'ArrowDown': e.preventDefault(); navigate('down'); break;
+            case 'ArrowUp': e.preventDefault(); navigate('up'); break;
+            case 'Enter':
+                e.preventDefault();
+                if (selectedIndex >= 0 && filteredItems[selectedIndex]) selectItem(filteredItems[selectedIndex]);
+                break;
+            case 'Tab': hideDropdown(); break;
+        }
+    });
+    document.addEventListener('click', (e) => { if (!container.contains(e.target)) hideDropdown(); });
+    window.aiProfeTypeahead = { selectItem, updateFilter };
+}
+
+// ============================================
+// SALA TYPEAHEAD INLINE (Modal Añadir Ramo) - USA CORE COMPARTIDO
+// ============================================
+
+// Función para renderizar tarjetas de sala (reutilizable)
+function createSalaCard(sala) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'sala-card d-inline-flex flex-column align-items-start p-2 border rounded';
+    btn.style.cssText = 'min-width: 120px; max-width: 150px; flex: 0 0 auto; cursor: pointer; transition: all 0.15s ease; background: var(--color-surface); border-color: var(--color-border);';
+    btn.dataset.salaId = sala.id_sala;
+    btn.dataset.salaNombre = sala.nombre_sala;
+    btn.dataset.salaTipo = sala.tipo_sala;
+    btn.dataset.salaCapacidad = sala.capacidad;
+    btn.innerHTML = `
+        <span class="fw-medium small" style="color: var(--color-text);">${sala.nombre_sala}</span>
+        <small class="text-muted mt-1">${sala.tipo_sala}, Cap: ${sala.capacidad}</small>
+    `;
+    // Hover effect
+    btn.addEventListener('mouseenter', () => {
+        btn.style.borderColor = 'var(--color-brand)';
+        btn.style.boxShadow = '0 2px 8px rgba(0,0,0,0.08)';
+    });
+    btn.addEventListener('mouseleave', () => {
+        if (!btn.classList.contains('seleccionada')) {
+            btn.style.borderColor = 'var(--color-border)';
+            btn.style.boxShadow = 'none';
+        }
+    });
+    btn.addEventListener('mousedown', (e) => e.preventDefault());
+    return btn;
+}
+
+/**
+ * Typeahead INLINE para modal: pinned SIEMPRE visible, busca filtra en lugar
+ * NO es dropdown - las tarjetas están inline en el modal
+ */
+function initSalaTypeaheadInline() {
+    const input = document.getElementById('ai_sala_input');
+    const clearBtn = document.getElementById('ai_sala_clear');
+    const pinnedContainer = document.getElementById('ai_sala_pinned_container');
+    const allSection = document.getElementById('ai_sala_all_section');
+    const allContainer = document.getElementById('ai_sala_all_container');
+    const emptyState = document.getElementById('ai_sala_empty');
+
+    if (!input || !pinnedContainer) {
+        console.error('[ERROR] initSalaTypeaheadInline: required elements not found');
+        return;
+    }
+
+    // 1. LEER salas del DOM (renderizadas por renderSalasTeoria al cargar)
+    const pinnedItems = Array.from(pinnedContainer.querySelectorAll('.sala-card')).map(btn => ({
+        id: btn.dataset.salaId,
+        nombre: btn.dataset.salaNombre,
+        tipo: btn.dataset.salaTipo,
+        capacidad: btn.dataset.salaCapacidad,
+        pinned: btn.dataset.pinned === 'true',
+        group: btn.dataset.group,
+        element: btn
+    }));
+
+    const allItems = Array.from(allContainer?.querySelectorAll('.sala-card') || []).map(btn => ({
+        id: btn.dataset.salaId,
+        nombre: btn.dataset.salaNombre,
+        tipo: btn.dataset.salaTipo,
+        capacidad: btn.dataset.salaCapacidad,
+        pinned: false,
+        group: null,
+        element: btn
+    }));
+
+    const allSalas = [...pinnedItems, ...allItems];
+
+    function updateFilter(query) {
+        const result = filterSalas(allSalas, query);
+
+        // 1. PINNED: filtrar EN LUGAR (ya están visibles en el modal)
+        allSalas.forEach(sala => {
+            const match = (result.pinned[sala.group]?.find(m => m.id === sala.id)) ||
+                          result.all.find(m => m.id === sala.id);
+            if (match) {
+                sala.element.style.display = 'inline-flex';
+                sala.element.dataset.matchScore = match._matchScore;
+            } else {
+                sala.element.style.display = 'none';
+            }
+        });
+
+        // 2. Mostrar/ocultar headers de grupo pinned
+        document.querySelectorAll('#ai_sala_pinned_container .sala-group').forEach(group => {
+            const groupKey = group.dataset.group;
+            const hasVisible = result.groupsWithMatches.has(groupKey);
+            group.style.display = hasVisible ? 'block' : 'none';
+        });
+
+        // 3. Sección "Más salas" (debajo de pinned)
+        if (result.hasAnyAll) {
+            allSection.classList.remove('d-none');
+            allContainer.innerHTML = '';
+            result.all.forEach(sala => {
+                const btn = createSalaCard(sala);
+                btn.dataset.matchScore = sala._matchScore;
+                btn.dataset.salaId = sala.id;
+                btn.dataset.salaNombre = sala.nombre;
+                btn.dataset.salaTipo = sala.tipo;
+                btn.dataset.salaCapacidad = sala.capacidad;
+                btn.dataset.pinned = 'false';
+                btn.addEventListener('click', () => selectSala(sala));
+                allContainer.appendChild(btn);
+            });
+        } else {
+            allSection.classList.add('d-none');
+        }
+
+        // 4. Empty state
+        emptyState.classList.toggle('d-none', !(query !== '' && !result.hasAnyPinned && !result.hasAnyAll));
+
+        // 5. Clear button
+        clearBtn.classList.toggle('d-none', query === '');
+    }
+
+    function selectSala(sala) {
+        input.value = sala.nombre;
+        clearBtn.classList.remove('d-none');
+        document.getElementById('ai_sala_id').value = sala.id;
+        estado.salaTeoriaId = sala.id;
+        els.salaFeedback.textContent = '';
+
+        // Selección visual
+        document.querySelectorAll('.sala-card').forEach(c => c.classList.remove('seleccionada'));
+        sala.element.classList.add('seleccionada');
+
+        validarFormulario();
+    }
+
+    function clearSelection() {
+        input.value = '';
+        clearBtn.classList.add('d-none');
+        document.getElementById('ai_sala_id').value = '';
+        estado.salaTeoriaId = null;
+        els.salaFeedback.textContent = 'Seleccione una sala';
+        document.querySelectorAll('.sala-card').forEach(c => c.classList.remove('seleccionada'));
+        updateFilter('');
+        validarFormulario();
+        input.focus();
+    }
+
+    // Event listeners
+    input.addEventListener('input', e => updateFilter(e.target.value));
+    clearBtn.addEventListener('click', e => { e.stopPropagation(); clearSelection(); });
+
+    // Click en tarjetas (delegado en contenedor padre)
+    [pinnedContainer, allContainer].forEach(c => c?.addEventListener('click', e => {
+        const card = e.target.closest('.sala-card');
+        if (card) {
+            const sala = allSalas.find(s => s.element === card);
+            if (sala) selectSala(sala);
+        }
+    }));
+
+    // Exponer API
+    window.aiSalaInline = { updateFilter, selectSala, clearSelection };
+
+    // Aplicar filtro vacío inicial para mostrar todas las salas pinned
+    updateFilter('');
+}
+
+function renderSalasTeoria(salas) {
+    if (!salas?.length) {
+        console.warn('[WARN] renderSalasTeoria: empty salas array!');
+        return;
+    }
+
+    // Poblar grid de salas fijas (pinned) - LOGICA EXACTA DEL TEMPLATE _header_horario.html
+    const groupCards = {
+        'piso-3': document.querySelector('#ai_sala_pinned_container [data-group-target="piso-3"]'),
+        'piso-1': document.querySelector('#ai_sala_pinned_container [data-group-target="piso-1"]'),
+        'piso4': document.querySelector('#ai_sala_pinned_container [data-group-target="piso4"]')
+    };
+    const allCards = document.getElementById('ai_sala_all_container');
+
+    // Limpiar contenedores
+    Object.values(groupCards).forEach(c => c && (c.innerHTML = ''));
+    if (allCards) allCards.innerHTML = '';
+
+    salas.forEach(sala => {
+        const card = createSalaCard(sala);
+        let targetContainer = null;
+        const nombre = sala.nombre_sala;
+
+        // LOGICA EXACTA DEL TEMPLATE _header_horario.html:
+        // Piso -3: primeros 3 chars == "C-3" (equivale a slice:":3" == "C-3")
+        const isPiso3 = nombre.length >= 3 && nombre.substring(0, 3) === 'C-3';
+
+        // Piso -1: primeros 3 chars == "C-1" OR exact matches
+        const isPiso1 = (nombre.length >= 3 && nombre.substring(0, 3) === 'C-1')
+                     || nombre === 'LAB BIO'
+                     || nombre === 'RV (C-1)'
+                     || nombre === 'IA';
+
+        // Piso 4: exact matches
+        const isPiso4 = nombre === 'C404' || nombre === 'C405';
+
+        // Asignar data-pinned y data-group EXACTOS como en el template
+        if (isPiso3) {
+            targetContainer = groupCards['piso-3'];
+            card.dataset.pinned = 'true';
+            card.dataset.group = 'piso-3';
+        } else if (isPiso1) {
+            targetContainer = groupCards['piso-1'];
+            card.dataset.pinned = 'true';
+            card.dataset.group = 'piso-1';
+        } else if (isPiso4) {
+            targetContainer = groupCards['piso4'];
+            card.dataset.pinned = 'true';
+            card.dataset.group = 'piso4';
+        } else {
+            targetContainer = allCards;
+            card.dataset.pinned = 'false';
+        }
+
+        if (targetContainer) {
+            targetContainer.appendChild(card);
+        }
+    });
+
+    // Inicializar typeahead inline (siempre, por si el modal se re-abre)
+    if (!window.aiSalaInline) {
+        initSalaTypeaheadInline();
+    } else {
+        // Re-aplicar filtro vacío para mostrar todas las fijas por defecto
+        window.aiSalaInline.updateFilter('');
+    }
+}
+
+// ============================================
+// INICIALIZACIÓN
+// ============================================
+function init(config) {
+    // Guardar referencias DOM
+    els.form = document.getElementById('formAsignacionInteligente');
+    els.mallaSelect = document.getElementById('ai_malla_id');
+    els.mallaHidden = document.getElementById('ai_malla_id_hidden');
+    els.nivelInput = document.getElementById('ai_nivel');
+    els.anioInput = document.getElementById('ai_anio');
+    els.asignaturaSelect = document.getElementById('ai_asignatura_id');
+    els.profesorSelect = document.getElementById('ai_profesor_id');
+    els.salaTeoriaInput = document.getElementById('ai_sala_id');
+    els.salaFeedback = document.getElementById('ai_sala_feedback');
+    els.requiereLabCheckbox = document.getElementById('ai_requiere_lab');
+    els.disponibilidadFeedback = document.getElementById('ai_disponibilidad_feedback');
+    els.btnConfirmar = document.getElementById('btnConfirmarInteligente');
+    els.bloque1Label = document.getElementById('ai_bloque1_label');
+    els.bloque2Label = document.getElementById('ai_bloque2_label');
+    els.bloqueLabBadge = document.getElementById('ai_bloque_lab_badge');
+    els.bloqueLabLabel = document.getElementById('ai_bloque_lab_label');
+
+    // Event listeners
+    els.form.addEventListener('submit', handleSubmit);
+    els.mallaSelect.addEventListener('change', onMallaChange);
+    els.asignaturaSelect.addEventListener('change', onAsignaturaChange);
+    els.profesorSelect.addEventListener('change', onProfesorChange);
+    els.requiereLabCheckbox.addEventListener('change', onLabChange);
+
+    // Inicializar estado profesor desde el valor actual del select (SIN ASIGNAR por defecto)
+    estado.profesorId = els.profesorSelect.value || 'sin_asignar';
+
+    // Cargar profesores y salas al inicio
+    cargarProfesores();
+    cargarSalasTeoria();
+
+    // Poblar modal's malla select con las mismas opciones del header
+    const filtroMallaHeader = document.getElementById('filtroMalla');
+    if (filtroMallaHeader && els.mallaSelect) {
+        // Copiar opciones del header al modal (excepto la primera placeholder)
+        Array.from(filtroMallaHeader.options).forEach(opt => {
+            if (opt.value) { // saltar el placeholder "-- Seleccionar malla --"
+                const newOpt = document.createElement('option');
+                newOpt.value = opt.value;
+                newOpt.textContent = opt.textContent;
+                els.mallaSelect.appendChild(newOpt);
+            }
+        });
+    }
+
+    // Escuchar cambios en el filtro de malla del header
+    if (filtroMallaHeader) {
+        filtroMallaHeader.addEventListener('change', () => {
+            const mallaId = filtroMallaHeader.value;
+            if (mallaId) {
+                sessionStorage.setItem('malla_filtro_activa', mallaId);
+            } else {
+                sessionStorage.removeItem('malla_filtro_activa');
+            }
+            sincronizarMallaHeader(mallaId);
+        });
+    }
+
+    // Sincronizar al cargar - NO auto-seleccionar, dejar vacío
+    const mallaActiva = sessionStorage.getItem('malla_filtro_activa');
+    if (mallaActiva && filtroMallaHeader) {
+        filtroMallaHeader.value = mallaActiva;
+        sincronizarMallaHeader(mallaActiva);
+    }
+
+    // Inicializar typeaheads
+    initProfeTypeahead();
+    initSalaTypeaheadInline();
+}
+
+// ============================================
+// ABRIR MODAL (llamado desde botón en celda)
+// ============================================
+function abrirModalAsignacionInteligente(bloqueId, dia, hora, hojaId) {
+    // Guardar datos de la celda
+    estado.hojaId = hojaId;
+    estado.dia = dia;
+    estado.bloqueInicioId = parseInt(bloqueId);
+
+    // Calcular bloques consecutivos
+    estado.bloquesConsecutivos = calcularBloquesConsecutivos(estado.bloqueInicioId);
+
+    // Actualizar UI de info
+    const infoEl = document.getElementById('infoAsignacionInteligente');
+    if (infoEl) {
+        const b1 = estado.bloquesConsecutivos[0];
+        const b2 = estado.bloquesConsecutivos[1];
+        infoEl.innerText = `ASIGNANDO: ${dia} - ${hora} (Teoría: ${b1?.etiqueta || '—'} + ${b2?.etiqueta || '—'})`;
+    }
+
+    // Actualizar resumen visual
+    actualizarResumenBloques();
+
+    // Sincronizar malla INMEDIATAMENTE si ya hay una en el header (no esperar al fetch)
+    const mallaHeader = document.getElementById('filtroMalla');
+    if (mallaHeader && mallaHeader.value) {
+        sincronizarMallaHeader(mallaHeader.value);
+    }
+
+    // Obtener año y nivel desde la hoja (necesita fetch)
+    fetch(`/api/hoja-info/?hoja_id=${hojaId}`)
+        .then(r => r.json())
+        .then(data => {
+            if (data.status === 'ok') {
+                estado.anioId = data.anio_id;
+                estado.nivel = data.nivel;
+                els.anioInput.value = data.anio;
+                els.nivelInput.value = `${data.nivel}° Nivel`;
+
+                // Re-sincronizar por si el nivel cambió las asignaturas disponibles
+                if (mallaHeader && mallaHeader.value) {
+                    sincronizarMallaHeader(mallaHeader.value);
+                }
+            }
+        })
+        .catch(err => console.error('Error cargando info hoja:', err));
+
+    // Mostrar modal
+    const modalEl = document.getElementById('modalAsignacionInteligente');
+    if (modalEl) {
+        const modal = new bootstrap.Modal(modalEl);
+        modal.show();
+    } else {
+        console.error('[ERROR] modalAsignacionInteligente NOT FOUND in DOM!');
+    }
+
+    // Validar estado del botón (después de sincronizar malla)
+    validarFormulario();
+}
+
+// ============================================
+// SINCRONIZAR MALLA DESDE HEADER
+// ============================================
+function sincronizarMallaHeader(mallaId) {
+    estado.mallaId = mallaId ? parseInt(mallaId) : null;
+
+    if (els.mallaSelect) {
+        els.mallaSelect.value = mallaId || '';
+        els.mallaSelect.disabled = !mallaId;
+    }
+
+    // Actualizar hidden input para envío al backend
+    if (els.mallaHidden) {
+        els.mallaHidden.value = mallaId || '';
+    }
+
+    // Habilitar/deshabilitar asignaturas
+    els.asignaturaSelect.disabled = !estado.mallaId;
+    if (!estado.mallaId) {
+        els.asignaturaSelect.innerHTML = '<option value="">Primero seleccione malla en el header</option>';
+        els.asignaturaSelect.value = '';
+        estado.asignaturaId = null;
+    } else {
+        cargarAsignaturasMallaNivel(estado.mallaId, estado.nivel);
+    }
+
+    validarFormulario();
+}
+
+// ============================================
+// CARGAR ASIGNATURAS DE MALLA + NIVEL
+// ============================================
+function cargarAsignaturasMallaNivel(mallaId, nivel) {
+    if (!mallaId || !nivel) return;
+
+    fetch(`/api/asignaturas-malla-nivel/?malla_id=${mallaId}&nivel=${nivel}`)
+        .then(r => r.json())
+        .then(data => {
+            if (data.status === 'ok') {
+                cache.asignaturas = data.asignaturas;
+                renderAsignaturas(data.asignaturas);
+            }
+        })
+        .catch(err => console.error('Error cargando asignaturas:', err));
+}
+
+function renderAsignaturas(asignaturas) {
+    els.asignaturaSelect.innerHTML = '<option value="">Seleccione asignatura...</option>';
+    asignaturas.forEach(a => {
+        const opt = document.createElement('option');
+        opt.value = a.id;
+        opt.textContent = `${a.codigo} - ${a.nombre}`;
+        els.asignaturaSelect.appendChild(opt);
+    });
+    els.asignaturaSelect.disabled = false;
+}
+
+// ============================================
+// CARGAR PROFESORES
+// ============================================
+function cargarProfesores() {
+    fetch('/api/profesores-disponibles/')
+        .then(r => r.json())
+        .then(data => {
+            if (data.status === 'ok') {
+                cache.profesores = data.profesores;
+                renderProfesores(data.profesores);
+            }
+        })
+        .catch(err => console.error('Error cargando profesores:', err));
+}
+
+function renderProfesores(profesores) {
+    // Mantener opción "SIN ASIGNAR" en select oculto
+    els.profesorSelect.innerHTML = '<option value="sin_asignar">SIN ASIGNAR</option>';
+    profesores.forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p.id_usuario;
+        opt.textContent = p.nombre_completo;
+        opt.dataset.email = p.email || '';
+        els.profesorSelect.appendChild(opt);
+    });
+
+    // Poblar typeahead dropdown
+    const itemsContainer = document.getElementById('ai_profesor_items');
+    if (itemsContainer) {
+        itemsContainer.innerHTML = '';
+        // Opción SIN ASIGNAR al principio
+        const sinAsignar = document.createElement('button');
+        sinAsignar.type = 'button';
+        sinAsignar.className = 'dropdown-item typeahead-item d-flex align-items-center px-3 py-2';
+        sinAsignar.dataset.profeId = 'sin_asignar';
+        sinAsignar.dataset.profeNombre = 'sin asignar';
+        sinAsignar.innerHTML = '<i class="bi bi-dash-circle me-2"></i> SIN ASIGNAR';
+        sinAsignar.addEventListener('click', () => window.aiProfeTypeahead.selectItem(sinAsignar));
+        sinAsignar.addEventListener('mousedown', (e) => e.preventDefault());
+        itemsContainer.appendChild(sinAsignar);
+
+        profesores.forEach(p => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'dropdown-item typeahead-item d-flex align-items-center px-3 py-2';
+            btn.dataset.profeId = p.id_usuario;
+            btn.dataset.profeNombre = p.nombre_completo;
+            btn.textContent = p.nombre_completo;
+            btn.addEventListener('click', () => window.aiProfeTypeahead.selectItem(btn));
+            btn.addEventListener('mousedown', (e) => e.preventDefault());
+            itemsContainer.appendChild(btn);
+        });
+    }
+}
+
+// ============================================
+// CARGAR SALAS TEORÍA (NO laboratorio)
+// ============================================
+function cargarSalasTeoria() {
+    fetch('/api/salas-teoria/')
+        .then(r => r.json())
+        .then(data => {
+            if (data.status === 'ok') {
+                cache.salasTeoria = data.salas;
+                renderSalasTeoria(data.salas);
+            } else {
+                console.error('[ERROR] API error:', data.message);
+            }
+        })
+        .catch(err => console.error('[ERROR] cargarSalasTeoria fetch failed:', err));
+}
+
+// Exponer API global
+window.asignacionInteligente = {
+    init: init,
+    sincronizarMalla: sincronizarMallaHeader
+};
+
+// ============================================
+// EVENT HANDLERS
+// ============================================
+function onMallaChange() {
+    estado.mallaId = els.mallaSelect.value ? parseInt(els.mallaSelect.value) : null;
+    // Actualizar hidden input para envío al backend
+    if (els.mallaHidden) {
+        els.mallaHidden.value = els.mallaSelect.value || '';
+    }
+    if (estado.mallaId && estado.nivel) {
+        cargarAsignaturasMallaNivel(estado.mallaId, estado.nivel);
+    } else {
+        els.asignaturaSelect.innerHTML = '<option value="">Primero seleccione malla en el header</option>';
+        els.asignaturaSelect.disabled = true;
+    }
+    estado.asignaturaId = null;
+    validarFormulario();
+}
+
+function onAsignaturaChange() {
+    estado.asignaturaId = els.asignaturaSelect.value ? parseInt(els.asignaturaSelect.value) : null;
+    validarFormulario();
+}
+
+function onProfesorChange() {
+    estado.profesorId = els.profesorSelect.value;
+    if (estado.profesorId !== 'sin_asignar' && estado.bloqueInicioId && estado.anioId) {
+        validarDisponibilidadProfesor();
+    } else {
+        els.disponibilidadFeedback.textContent = '';
+        els.disponibilidadFeedback.className = 'form-text';
+    }
+    validarFormulario();
+}
+
+function onLabChange() {
+    estado.requiereLab = els.requiereLabCheckbox.checked;
+    actualizarResumenBloques();
+}
+
+// ============================================
+// VALIDAR DISPONIBILIDAD PROFESOR (TIEMPO REAL)
+// ============================================
+function validarDisponibilidadProfesor() {
+    const profesorId = estado.profesorId;
+    if (!profesorId || profesorId === 'sin_asignar') {
+        els.disponibilidadFeedback.textContent = '';
+        els.disponibilidadFeedback.className = 'form-text';
+        return;
+    }
+
+    fetch('/api/validar-disponibilidad/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCsrfToken()
+        },
+        body: JSON.stringify({
+            profesor_id: profesorId,
+            dia: estado.dia,
+            bloque_inicio_id: estado.bloqueInicioId,
+            anio_id: estado.anioId
+        })
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.status === 'ok') {
+            if (data.disponible) {
+                els.disponibilidadFeedback.innerHTML = `<i class="bi bi-check-circle-fill text-success me-1"></i> <strong>Disponible</strong> en ${data.bloques_requeridos.join(' y ')}`;
+                els.disponibilidadFeedback.className = 'form-text text-success';
+            } else {
+                els.disponibilidadFeedback.innerHTML = `<i class="bi bi-x-circle-fill text-danger me-1"></i> <strong>No disponible</strong> en ${data.bloques_requeridos.join(' o ')}`;
+                els.disponibilidadFeedback.className = 'form-text text-danger';
+            }
+        }
+    })
+    .catch(err => {
+        console.error('Error validando disponibilidad:', err);
+        els.disponibilidadFeedback.textContent = 'Error validando disponibilidad';
+        els.disponibilidadFeedback.className = 'form-text text-warning';
+    });
+}
+
+// ============================================
+// CALCULAR BLOQUES CONSECUTIVOS
+// ============================================
+function calcularBloquesConsecutivos(bloqueInicioId) {
+    // Intentar primero con variable global (si existe)
+    let bloques = window.bloquesHorarios || [];
+
+    // Si no existe, leerlos del DOM de la tabla del horario (primera columna del tbody)
+    if (bloques.length === 0) {
+        // Las celdas de la primera columna tienen data-bloque en el td padre
+        const filas = document.querySelectorAll('tbody tr');
+        bloques = Array.from(filas).map((tr, i) => {
+            const primeraTd = tr.querySelector('td:first-child');
+            const texto = primeraTd ? primeraTd.textContent.trim() : '';
+            // Extraer hora de "08:30 - 09:15"
+            const horaMatch = texto.match(/(\d{2}:\d{2})/);
+            // El id_bloque está en data-bloque de las celdas de esa fila
+            const celdaConBloque = tr.querySelector('[data-bloque]');
+            const idBloque = celdaConBloque ? parseInt(celdaConBloque.dataset.bloque) : i + 1;
+            return {
+                id_bloque: idBloque,
+                etiqueta: texto || `Bloque ${idBloque}`,
+                hora_inicio: horaMatch ? horaMatch[1] : ''
+            };
+        });
+    }
+
+    const idx = bloques.findIndex(b => b.id_bloque === parseInt(bloqueInicioId));
+    if (idx >= 0 && idx + 1 < bloques.length) {
+        return [bloques[idx], bloques[idx + 1]];
+    }
+    return [];
+}
+
+// ============================================
+// ACTUALIZAR RESUMEN VISUAL
+// ============================================
+function actualizarResumenBloques() {
+    const b1 = estado.bloquesConsecutivos[0];
+    const b2 = estado.bloquesConsecutivos[1];
+
+    if (els.bloque1Label) els.bloque1Label.textContent = b1?.etiqueta || '—';
+    if (els.bloque2Label) els.bloque2Label.textContent = b2?.etiqueta || '—';
+
+    if (estado.requiereLab) {
+        els.bloqueLabBadge.style.display = 'inline-flex';
+        els.bloqueLabLabel.textContent = 'Auto (no adyacente)';
+    } else {
+        els.bloqueLabBadge.style.display = 'none';
+    }
+}
+
+// ============================================
+// VALIDAR FORMULARIO COMPLETO
+// ============================================
+function validarFormulario() {
+    const valido = estado.mallaId &&
+                   estado.asignaturaId &&
+                   estado.profesorId &&
+                   estado.salaTeoriaId &&
+                   estado.bloquesConsecutivos.length === 2;
+
+    els.btnConfirmar.disabled = !valido;
+}
+
+// ============================================
+// HANDLE SUBMIT
+// ============================================
+async function handleSubmit(e) {
+    e.preventDefault();
+
+    if (els.btnConfirmar.disabled) return;
+
+    els.btnConfirmar.disabled = true;
+    els.btnConfirmar.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Creando...';
+
+    // Usar FormData del formulario para incluir automáticamente todos los campos (incluyendo malla_id hidden)
+    const formData = new FormData(els.form);
+    // Asegurar que los campos de estado también vayan (por si no están en el form)
+    formData.set('hoja_id', estado.hojaId);
+    formData.set('bloque_inicio_id', estado.bloqueInicioId);
+    formData.set('dia', estado.dia);
+    formData.set('asignatura_id', estado.asignaturaId);
+    formData.set('profesor_id', estado.profesorId);
+    formData.set('sala_id', estado.salaTeoriaId);
+    formData.set('requiere_lab', estado.requiereLab);
+    formData.set('malla_id', estado.mallaId);
+
+    try {
+        const response = await fetch('/asignacion-inteligente/', {
+            method: 'POST',
+            body: formData,
+            headers: { 'X-CSRFToken': getCsrfToken() }
+        });
+
+        const data = await response.json();
+
+        if (data.status === 'ok') {
+            showToast(data.message, 'success');
+            // Cerrar modal
+            const modalEl = document.getElementById('modalAsignacionInteligente');
+            if (modalEl) bootstrap.Modal.getInstance(modalEl).hide();
+            // Recargar página para ver cambios
+            setTimeout(() => window.location.reload(), 800);
+        } else {
+            showToast(data.message || 'Error creando asignación', 'error');
+        }
+    } catch (err) {
+        console.error('Error:', err);
+        showToast('Error de conexión: ' + err.message, 'error');
+    } finally {
+        els.btnConfirmar.disabled = false;
+        els.btnConfirmar.innerHTML = '<i class="bi bi-check-lg me-1"></i> Crear Asignación Inteligente';
+    }
+}
+
+// ============================================
+// UTILIDADES
+// ============================================
+function getCsrfToken() {
+    return document.querySelector('[name=csrfmiddlewaretoken]')?.value || '';
+}
+
+function showToast(message, type = 'info') {
+    const bg = { success: 'bg-success', error: 'bg-danger', warning: 'bg-warning', info: 'bg-info' }[type] || 'bg-info';
+    const icon = { success: 'bi-check-circle-fill', error: 'bi-x-circle-fill', warning: 'bi-exclamation-triangle-fill', info: 'bi-info-circle-fill' }[type] || 'bi-info-circle-fill';
+
+    const container = document.getElementById('contenedor-mensajes') || document.body;
+    const toast = document.createElement('div');
+    toast.className = `toast ${bg} text-white align-items-center border-0`;
+    toast.setAttribute('role', 'alert');
+    toast.innerHTML = `
+        <div class="d-flex">
+            <div class="toast-body"><i class="bi ${icon} me-2"></i>${message}</div>
+            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+        </div>`;
+    container.appendChild(toast);
+    new bootstrap.Toast(toast, { delay: 3000 }).show();
+    toast.addEventListener('hidden.bs.toast', () => toast.remove());
+}
+
+// Exponer funciones globalmente para onclick inline
+window.abrirModalAsignacionInteligente = abrirModalAsignacionInteligente;
+window.asignacionInteligente = window.asignacionInteligente || {};
+window.asignacionInteligente.init = init;
+window.asignacionInteligente.sincronizarMalla = sincronizarMallaHeader;
+
+// Auto-inicializar al cargar el módulo (solo admin)
+if (document.body.classList.contains('modo-admin')) {
+    document.addEventListener('DOMContentLoaded', () => {
+        init({});
+    });
+    // Si DOM ya cargó, inicializar ya
+    if (document.readyState !== 'loading') {
+        init({});
+    }
+}

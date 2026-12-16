@@ -145,27 +145,38 @@ function buildAsignaturaCardHTML(asig, idx) {
     const hasMatch = asig.mallas_match?.filter(m => !m.es_actual).length > 0;
     let matchHTML = '';
     if (hasMatch) {
+        const otrasMallas = asig.mallas_match.filter(m => !m.es_actual).length;
         matchHTML = `
-        <div class="mb-2">
+        <div class="mb-3">
             <div class="form-check">
                 <input class="form-check-input input-match" type="checkbox" value="1" data-idx="${idx}" id="match-${idx}">
-                <label class="form-check-label fw-small" for="match-${idx}">
-                    <i class="bi bi-diagram-3-fill me-1"></i>Match con otras mallas (${asig.mallas_match.filter(m => !m.es_actual).length} mallas)
+                <label class="form-check-label fw-medium" for="match-${idx}">
+                    <i class="bi bi-diagram-3-fill me-1 text-primary"></i>Match con otras mallas (${otrasMallas} mallas disponibles)
                 </label>
             </div>
-            <div id="match-panel-${idx}" class="match-panel ms-3 mt-1 d-none" style="font-size: 0.8rem;"></div>
-            <div id="match-summary-${idx}" class="match-summary ms-3 mt-1 small text-muted d-none"></div>
+            <div id="match-panel-${idx}" class="match-panel mt-2 d-none"></div>
+            <div id="match-summary-${idx}" class="match-summary mt-1 small d-none"></div>
         </div>`;
     }
 
-    // Reserva indicator
+    // Reserva indicator - mejorado
     let reservaHTML = '';
     if (asig.tiene_reserva) {
         reservaHTML = `
-        <div class="mb-2">
-            <div class="alert alert-info py-1 px-2 small d-none" id="reserva-alert-${idx}" role="alert">
-                <i class="bi bi-arrow-repeat me-1"></i>
-                <strong>Reserva automática:</strong> Al marcar "Requiere Lab", se creará 1 sección normal (2 teoría) + <input type="number" class="form-control form-control-sm d-inline-block w-auto ms-1 me-1 input-num-reservas" min="1" max="3" value="1" data-idx="${idx}" style="width: 70px;"> reserva(s) de lab (cada una = 1 lab). Total: 2 teoría + N labs.
+        <div class="mb-3">
+            <div class="alert alert-info py-2 px-3 small d-none" id="reserva-alert-${idx}" role="alert">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <i class="bi bi-arrow-repeat text-info"></i>
+                    <strong>Reserva automática activada:</strong>
+                    <span class="text-muted ms-auto me-2">Lab extra por sección:</span>
+                    <input type="number" class="form-control form-control-sm input-num-reservas d-inline-block w-auto"
+                           min="1" max="3" value="1" data-idx="${idx}" style="width: 70px;" aria-label="Número de reservas de lab">
+                    <span class="text-muted">(cada reserva = 1 lab extra)</span>
+                </div>
+                <div class="form-text mt-1">
+                    <i class="bi bi-info-circle me-1"></i>
+                    Se crea: 1 sección normal (2 teoría + 1 lab) + N reservas de lab (solo lab, mismo día u otro)
+                </div>
             </div>
         </div>`;
     }
@@ -180,16 +191,16 @@ function buildAsignaturaCardHTML(asig, idx) {
                 <small class="text-muted">${asig.nombre}</small>
             </div>
             <div class="card-body">
-                <div class="row g-2 mb-2">
-                    <div class="col-6">
-                        <label class="form-label fw-small mb-1">Total cursos</label>
+                <div class="row g-3 mb-3">
+                    <div class="col-12 col-md-6">
+                        <label class="form-label fw-medium mb-1">Total secciones</label>
                         <input type="number" class="form-control form-control-sm input-cursos input-total"
-                               min="0" max="20" value="0" data-idx="${idx}">
+                               min="0" max="20" value="0" data-idx="${idx}" placeholder="0">
                     </div>
-                    <div class="col-6 d-flex align-items-end">
+                    <div class="col-12 col-md-6 d-flex align-items-end">
                         <div class="form-check w-100">
                             <input class="form-check-input input-lab" type="checkbox" value="1" data-idx="${idx}" id="lab-${idx}">
-                            <label class="form-check-label fw-small" for="lab-${idx}">
+                            <label class="form-check-label fw-medium" for="lab-${idx}">
                                 <i class="bi bi-cpu-fill me-1"></i>Requiere Lab
                             </label>
                         </div>
@@ -197,12 +208,12 @@ function buildAsignaturaCardHTML(asig, idx) {
                 </div>
                 ${matchHTML}
                 ${reservaHTML}
-                <div class="mb-2">
-                    <label class="form-label fw-small mb-1">Nota / Requerimiento</label>
+                <div class="mb-3">
+                    <label class="form-label fw-medium mb-1">Nota / Requerimiento</label>
                     <input type="text" class="form-control form-control-sm input-desc"
                            placeholder="Ej: Sala con proyector, 40+ alumnos..." data-idx="${idx}">
                 </div>
-                <div class="preview-bloques bg-light p-2 rounded small text-muted preview-bloques" id="preview-${idx}">
+                <div class="preview-bloques bg-light p-3 rounded small text-muted preview-bloques fw-medium" id="preview-${idx}" style="min-height: 2.5rem;">
                     Sin cursos configurados
                 </div>
             </div>
@@ -247,6 +258,13 @@ function handleReservaAlertToggle(e) {
     estado.hayCambios = true;
 }
 
+// Export functions for testing/debugging
+window.generadorRapidoDebug = {
+    getEstado: () => estado,
+    actualizarPreview,
+    actualizarMatchSummary
+};
+
 // ============================================
 // MATCH PANEL EVENTS
 // ============================================
@@ -269,10 +287,10 @@ function handleMatchToggle(e) {
         panel.classList.remove('d-none');
         summary.classList.add('d-none');
         bindMatchPanelInputs(idx);
-        // Update when total changes
-        $(`.input-total[data-idx="${idx}"]`).addEventListener('input', () => {
-            actualizarMatchSummary(idx);
-        });
+        // Update when total changes - use a named function to avoid duplicate listeners
+        const totalInput = $(`.input-total[data-idx="${idx}"]`);
+        totalInput.removeEventListener('input', onTotalChangeMatch);
+        totalInput.addEventListener('input', onTotalChangeMatch);
     } else {
         panel.classList.add('d-none');
         panel.innerHTML = '';
@@ -286,39 +304,59 @@ function handleMatchToggle(e) {
     card.classList.toggle('match-activo', chk.checked);
 }
 
+function onTotalChangeMatch(e) {
+    const idx = parseInt(e.target.dataset.idx);
+    actualizarMatchSummary(idx);
+}
+
 function renderMatchPanel(idx, asig) {
     const panel = $(`#match-panel-${idx}`);
     const totalValue = parseInt($(`.input-total[data-idx="${idx}"]`)?.value) || 0;
 
-    let html = `
-        <div class="alert alert-info py-1 px-2 mb-2 small">
-            <i class="bi bi-info-circle me-1"></i>
-            Total cursos: <strong id="match-total-${idx}">${totalValue}</strong>.
-            Reparta cuántos van a cada malla:
-        </div>
-        <div class="row g-2">`;
+    // Filtrar SOLO otras mallas (no la actual)
+    const otrasMallas = asig.mallas_match?.filter(m => !m.es_actual) || [];
 
-    asig.mallas_match.forEach(m => {
-        const esActual = m.es_actual === true;
-        const checked = esActual ? 'checked' : '';
-        const numDisabled = esActual ? '' : 'disabled';
-        const numValue = esActual ? totalValue : 0;
-        const bgClass = esActual ? 'bg-success bg-opacity-10 border-success' : 'bg-light';
-        const labelExtra = esActual ? '<span class="badge bg-success ms-1">Actual</span>' : '';
+    if (otrasMallas.length === 0) {
+        panel.innerHTML = `
+            <div class="alert alert-warning py-2 px-3 mb-0">
+                <i class="bi bi-exclamation-triangle me-1"></i>
+                No hay otras mallas con esta asignatura en este nivel para hacer Match.
+            </div>`;
+        return;
+    }
+
+    let html = `
+        <div class="alert alert-info py-2 px-3 mb-3">
+            <i class="bi bi-info-circle me-1"></i>
+            Total secciones: <strong id="match-total-${idx}" class="text-primary">${totalValue}</strong>.
+            <br class="d-md-none">
+            <span class="text-muted">Marque las mallas y asigne cuántas secciones va a cada una:</span>
+        </div>
+        <div class="row g-3">`;
+
+    otrasMallas.forEach(m => {
+        const checked = '';
+        const numDisabled = '';
+        const numValue = 0;
+        const bgClass = 'bg-white border-secondary';
+        const labelExtra = '';
 
         html += `
-            <div class="col-12 col-md-6">
-                <div class="d-flex align-items-center gap-2 p-2 ${bgClass} rounded border ${esActual ? 'border-2' : ''}">
-                    <input class="form-check-input match-malla-chk" type="checkbox"
-                           value="${m.id}" data-idx="${idx}" id="match-m-${idx}-${m.id}" ${checked}>
-                    <label class="form-check-label fw-small mb-0 flex-grow-1" for="match-m-${idx}-${m.id}">
-                        <strong>${m.codigo}</strong> ${m.nombre} ${labelExtra}
-                    </label>
-                    <div class="d-flex align-items-center gap-1">
-                        <span class="text-muted small">Cursos:</span>
+            <div class="col-12 col-md-6 col-lg-4">
+                <div class="d-flex flex-column gap-2 p-3 ${bgClass} rounded border h-100">
+                    <div class="d-flex align-items-center gap-2">
+                        <input class="form-check-input match-malla-chk" type="checkbox"
+                               value="${m.id}" data-idx="${idx}" id="match-m-${idx}-${m.id}" ${checked}>
+                        <label class="form-check-label fw-medium mb-0 flex-grow-1" for="match-m-${idx}-${m.id}">
+                            <strong class="text-primary">${m.codigo}</strong> ${m.nombre} ${labelExtra}
+                        </label>
+                    </div>
+                    <div class="d-flex align-items-center gap-2 mt-1">
+                        <label class="form-label fw-small mb-0 text-muted" style="min-width: 65px;">Secciones:</label>
                         <input type="number" class="form-control form-control-sm match-malla-num"
-                               min="0" max="20" value="${numValue}" style="width: 65px;"
-                               data-idx="${idx}" data-malla="${m.id}" ${numDisabled}>
+                               min="0" max="20" value="${numValue}" style="width: 80px;"
+                               data-idx="${idx}" data-malla="${m.id}" ${numDisabled}
+                               aria-label="Secciones para ${m.codigo}">
                     </div>
                 </div>
             </div>`;
@@ -365,16 +403,17 @@ function actualizarMatchSummary(idx) {
         if (num > 0) {
             sumMatch += num;
             const label = panel.querySelector(`label[for="match-m-${idx}-${chk.value}"]`);
-            const mallaName = label ? label.textContent.trim() : chk.value;
-            detalles.push(`${num} en ${mallaName.split(' - ')[0]}`);
+            const mallaName = label ? label.textContent.trim().split(' ')[0] : chk.value;
+            detalles.push(`${num} en ${mallaName}`);
         }
     });
 
     if (sumMatch > 0) {
         summary.classList.remove('d-none');
-        let txt = `Repartidos: ${sumMatch}/${total} ` + detalles.join(', ');
-        if (sumMatch > total) txt += ' <span class="text-danger fw-bold">⚠️ EXCEDE TOTAL</span>';
-        else if (sumMatch < total) txt += ' <span class="text-warning">⚠️ FALTAN ' + (total - sumMatch) + '</span>';
+        let txt = `<strong>Repartidos:</strong> ${sumMatch} / ${total} `;
+        if (detalles.length) txt += `(${detalles.join(', ')})`;
+        if (sumMatch > total) txt += ' <span class="text-danger fw-bold">⚠️ EXCEDE</span>';
+        else if (sumMatch < total) txt += ` <span class="text-warning">⚠️ FALTAN ${total - sumMatch}</span>`;
         else txt += ' <span class="text-success">✓ OK</span>';
         summary.innerHTML = txt;
     } else {
@@ -403,12 +442,23 @@ function actualizarPreview(idx) {
         // Cada sección = 2 teoría (fijo) + N labs
         const bloquesTeoria = total * 2;
         const bloquesLab = lab ? total * numReservas : 0;
-        const totalBloques = bloquesTeoria + bloquesLab;
+        const totalBloquesNormal = bloquesTeoria + bloquesLab;
 
-        texto = `${total} sección${total > 1 ? 'es' : ''} = `;
-        texto += `${bloquesTeoria} bloques teoría`;
-        if (lab) texto += ` + ${bloquesLab} lab${numReservas > 1 ? 's' : ''} (${numReservas} por sección)`;
-        texto += ` (${totalBloques} bloques totales)`;
+        let lineas = [];
+        lineas.push(`<strong>Sección normal:</strong> ${total} × (2T + ${lab ? numReservas + 'L' : '0L'}) = ${bloquesTeoria}T + ${bloquesLab}L`);
+
+        // Si tiene reserva y requiere lab, se crea sección reserva automáticamente
+        if (tieneReserva && lab) {
+            const totalBloquesReserva = totalBloquesNormal; // misma config
+            lineas.push(`<strong>Sección reserva (auto):</strong> ${total} × (2T + ${numReservas}L) = ${bloquesTeoria}T + ${bloquesLab}L`);
+            const grandTotal = totalBloquesNormal + totalBloquesReserva;
+            lineas.push(`<strong class="text-primary">Total: ${total * 2} secciones = ${grandTotal} bloques (${bloquesTeoria * 2}T + ${bloquesLab * 2}L)</strong>`);
+            texto = lineas.join('<br>');
+        } else {
+            texto = `${total} sección${total > 1 ? 'es' : ''} = ${bloquesTeoria}T`;
+            if (lab) texto += ` + ${bloquesLab}L (${numReservas} por sección)`;
+            texto += ` = <strong>${totalBloquesNormal} bloques</strong>`;
+        }
 
         if (match) {
             const panel = $(`#match-panel-${idx}`);
@@ -418,18 +468,19 @@ function actualizarPreview(idx) {
                 sumMatch += num;
             });
             if (sumMatch > 0) {
-                texto += ` → Match: ${sumMatch}/${total} repartidos`;
+                texto += `<br><span class="text-info">Match: ${sumMatch}/${total} repartidos`;
                 if (sumMatch > total) texto += ' ⚠️ EXCEDE';
-                else if (sumMatch < total) texto += ' ⚠️ FALTAN';
+                else if (sumMatch < total) texto += ` ⚠️ FALTAN ${total - sumMatch}`;
                 else texto += ' ✓';
+                texto += '</span>';
             } else {
-                texto += ' → Match: sin repartir';
+                texto += '<br><span class="text-muted">Match: sin repartir</span>';
             }
         }
     }
 
     const el = $(`#preview-${idx}`);
-    el.textContent = texto;
+    el.innerHTML = texto;
     el.classList.toggle('text-danger', texto.includes('EXCEDE'));
     el.classList.toggle('text-warning', texto.includes('FALTAN') && !texto.includes('EXCEDE'));
     el.classList.toggle('text-success', total > 0 && !texto.includes('EXCEDE') && !texto.includes('FALTAN'));

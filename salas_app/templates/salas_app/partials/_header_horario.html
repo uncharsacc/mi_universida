@@ -18,8 +18,8 @@
             {% if not es_vista_solo_sala %}
             <div class="d-flex align-items-center gap-2">
                 <label class="form-label mb-0 fw-medium text-muted" for="filtroMalla" style="font-size: var(--text-sm);">Malla:</label>
-                <select id="filtroMalla" class="form-select form-select-sm" style="width: auto; min-width: 220px;" onchange="filtrarPorMalla(this.value)">
-                    <option value="">Todas las mallas</option>
+                <select id="filtroMalla" class="form-select form-select-sm" style="width: auto; min-width: 220px;" onchange="filtrarPorMalla(this.value); window.asignacionInteligente?.sincronizarMalla?.(this.value); window.sincronizarBotonesAddRamo?.()">
+                    <option value="">-- Seleccionar malla --</option>
                     {% for m in mallas %}
                         <option value="{{ m.id_malla }}">{{ m.codigo }} - {{ m.nombre }}</option>
                     {% endfor %}
@@ -42,16 +42,102 @@
             {% endif %}
         {% endif %}
 
-        {# --- FILTRO POR SALA (ADMIN + SECRETARIO) --- #}
+        {# --- FILTRO POR SALA TYPEAHEAD (ADMIN + SECRETARIO) --- #}
         {% if rol == 'administrador' or rol == 'secretario_academico' %}
             {% if not es_vista_solo_sala %}
-            <div class="position-relative">
-                <select id="filtroSala" class="form-select form-select-sm" style="width: 280px;" onchange="filtrarPorSala(this.value)">
-                    <option value="">Filtrar por Sala...</option>
-                    {% for sala in salas %}
-                        <option value="{{ sala.id_sala }}">{{ sala.nombre_sala }} ({{ sala.tipo_sala }}, Cap: {{ sala.capacidad }})</option>
-                    {% endfor %}
-                </select>
+            <div class="position-relative" id="filtroSalaContainer">
+                <div class="input-group" style="width: 300px;">
+                    <span class="input-group-text bg-transparent border-end-0" style="color: var(--color-text-muted);">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+                    </span>
+                    <input type="search" id="filtroSalaInput" class="form-control form-control-sm border-start-0 bg-transparent" placeholder="Buscar sala..." autocomplete="off" aria-label="Buscar sala">
+                    <span class="input-group-text bg-transparent border-start-0 d-none" id="filtroSalaClear" style="cursor: pointer; color: var(--color-text-muted);">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                    </span>
+                </div>
+                <div class="dropdown-menu dropdown-menu-end shadow-lg typeahead-dropdown" id="filtroSalaDropdown" style="display: none; min-width: 300px; max-height: 360px; overflow-y: auto; border: 1px solid var(--color-border); border-radius: var(--radius-md); margin-top: 4px; z-index: 1050;">
+                    {# Pinned suggestions (FIXAS) - grouped by piso/edificio #}
+                    <div class="typeahead-section typeahead-pinned" data-section="pinned">
+                        {# Piso -3 (Subsuelo 3) - Edificio C: C-3* #}
+                        <div class="typeahead-group" data-group="piso-3">
+                            <div class="dropdown-header px-3 py-2 d-flex align-items-center gap-2" style="color: var(--color-brand); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; background: var(--color-surface); border-bottom: 1px solid var(--color-border);">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+                                <span>Piso -3 - Edificio C</span>
+                            </div>
+                            {% for sala in salas %}
+                                {% if sala.nombre_sala|slice:":3" == "C-3" %}
+                                <button type="button" class="dropdown-item typeahead-item d-flex align-items-center justify-content-between px-3 py-2" data-sala-id="{{ sala.id_sala }}" data-sala-nombre="{{ sala.nombre_sala }}" data-sala-tipo="{{ sala.tipo_sala }}" data-sala-capacidad="{{ sala.capacidad }}" data-pinned="true" data-group="piso-3">
+                                    <span class="d-flex align-items-center gap-2">
+                                        {{ sala.nombre_sala }}
+                                        <small class="text-muted">({{ sala.tipo_sala }}, Cap: {{ sala.capacidad }})</small>
+                                    </span>
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-warning flex-shrink-0"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+                                </button>
+                                {% endif %}
+                            {% endfor %}
+                        </div>
+
+                        {# Piso -1 (Subsuelo 1) - Edificio C: C-1, LAB BIO, RV (C-1) #}
+                        <div class="typeahead-group" data-group="piso-1">
+                            <div class="dropdown-header px-3 py-2 d-flex align-items-center gap-2" style="color: var(--color-brand); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; background: var(--color-surface); border-bottom: 1px solid var(--color-border);">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+                                <span>Piso -1 - Edificio C</span>
+                            </div>
+                            {% for sala in salas %}
+                                {% if sala.nombre_sala|slice:":3" == "C-1" or sala.nombre_sala == "LAB BIO" or sala.nombre_sala == "RV (C-1)" or sala.nombre_sala == "IA" %}
+                                <button type="button" class="dropdown-item typeahead-item d-flex align-items-center justify-content-between px-3 py-2" data-sala-id="{{ sala.id_sala }}" data-sala-nombre="{{ sala.nombre_sala }}" data-sala-tipo="{{ sala.tipo_sala }}" data-sala-capacidad="{{ sala.capacidad }}" data-pinned="true" data-group="piso-1">
+                                    <span class="d-flex align-items-center gap-2">
+                                        {{ sala.nombre_sala }}
+                                        <small class="text-muted">({{ sala.tipo_sala }}, Cap: {{ sala.capacidad }})</small>
+                                    </span>
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-warning flex-shrink-0"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+                                </button>
+                                {% endif %}
+                            {% endfor %}
+                        </div>
+
+                        {# Piso 4 - Edificio C: C404, C405 #}
+                        <div class="typeahead-group" data-group="piso4">
+                            <div class="dropdown-header px-3 py-2 d-flex align-items-center gap-2" style="color: var(--color-brand); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; background: var(--color-surface); border-bottom: 1px solid var(--color-border);">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+                                <span>Piso 4 - Edificio C</span>
+                            </div>
+                            {% for sala in salas %}
+                                {% if sala.nombre_sala == "C404" or sala.nombre_sala == "C405" %}
+                                <button type="button" class="dropdown-item typeahead-item d-flex align-items-center justify-content-between px-3 py-2" data-sala-id="{{ sala.id_sala }}" data-sala-nombre="{{ sala.nombre_sala }}" data-sala-tipo="{{ sala.tipo_sala }}" data-sala-capacidad="{{ sala.capacidad }}" data-pinned="true" data-group="piso4">
+                                    <span class="d-flex align-items-center gap-2">
+                                        {{ sala.nombre_sala }}
+                                        <small class="text-muted">({{ sala.tipo_sala }}, Cap: {{ sala.capacidad }})</small>
+                                    </span>
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-warning flex-shrink-0"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+                                </button>
+                                {% endif %}
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    {# All salas (only shown when searching) #}
+                    <div class="typeahead-section typeahead-all d-none" data-section="all">
+                        <div class="dropdown-header px-3 py-2" style="color: var(--color-text-muted); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; background: var(--color-surface);">
+                            Todas las salas
+                        </div>
+                        {% for sala in salas %}
+                            {# Excluir salas que están en grupos fijos (pinned) #}
+                            {% if sala.nombre_sala|slice:":3" != "C-3" and sala.nombre_sala|slice:":3" != "C-1" and sala.nombre_sala != "LAB BIO" and sala.nombre_sala != "RV (C-1)" and sala.nombre_sala != "IA" and sala.nombre_sala != "C404" and sala.nombre_sala != "C405" %}
+                            <button type="button" class="dropdown-item typeahead-item d-flex align-items-center justify-content-between px-3 py-2" data-sala-id="{{ sala.id_sala }}" data-sala-nombre="{{ sala.nombre_sala }}" data-sala-tipo="{{ sala.tipo_sala }}" data-sala-capacidad="{{ sala.capacidad }}" data-pinned="false">
+                                <span class="d-flex align-items-center gap-2">
+                                    {{ sala.nombre_sala }}
+                                    <small class="text-muted">({{ sala.tipo_sala }}, Cap: {{ sala.capacidad }})</small>
+                                </span>
+                            </button>
+                            {% endif %}
+                        {% endfor %}
+                    </div>
+
+                    <div class="typeahead-empty text-center px-3 py-4 text-muted small d-none" style="color: var(--color-text-muted);">
+                        No se encontraron salas
+                    </div>
+                </div>
             </div>
             {% endif %}
         {% endif %}
@@ -76,11 +162,22 @@
                                 <i class="bi bi-folder-fill me-2"></i> {{ anio.anio }}
                             </a>
 
-                            <a href="{% url 'fijar_anio' %}?anio_id={{ anio.id }}"
-                            class="btn btn-sm {% if anio.activo %}btn-brand{% else %}btn-outline-primary{% endif %} ms-2"
-                            title="Fijar como periodo actual" style="padding: var(--space-1) var(--space-2);">
-                                <i class="bi {% if anio.activo %}bi-pin-fill{% else %}bi-pin-angle{% endif %}"></i>
-                            </a>
+                            <div class="d-flex align-items-center gap-1">
+                                <a href="{% url 'fijar_anio' %}?anio_id={{ anio.id }}"
+                                class="btn btn-sm {% if anio.activo %}btn-brand{% else %}btn-outline-primary{% endif %}"
+                                title="Fijar como periodo actual" style="padding: var(--space-1) var(--space-2);">
+                                    <i class="bi {% if anio.activo %}bi-pin-fill{% else %}bi-pin-angle{% endif %}"></i>
+                                </a>
+
+                                {% if not anio.activo %}
+                                <form action="{% url 'eliminar_anio_academico' anio.id %}" method="POST" style="margin: 0;" onsubmit="return confirm('¿Eliminar el año {{ anio.anio }} y sus semestres? Esta acción no se puede deshacer.');">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Eliminar año académico" style="padding: var(--space-1) var(--space-2);">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </form>
+                                {% endif %}
+                            </div>
                         </div>
                     </li>
                     {% endfor %}
@@ -103,3 +200,48 @@
         {% endif %}
     </div>
 </div>
+
+{# --- SCRIPT: Habilitar/deshabilitar botones "Añadir Ramo" según malla seleccionada --- #}
+{% if rol == 'administrador' and not es_vista_solo_sala %}
+<script>
+(function() {
+    const filtroMalla = document.getElementById('filtroMalla');
+
+    function actualizarBotonesAddRamo() {
+        console.log('[DEBUG] actualizarBotonesAddRamo called, malla:', filtroMalla?.value);
+        const mallaSeleccionada = filtroMalla?.value;
+        const botones = document.querySelectorAll('[id^="btnAddRamo_"]');
+        console.log('[DEBUG] Found buttons:', botones.length);
+
+        botones.forEach(btn => {
+            btn.disabled = !mallaSeleccionada;
+            if (mallaSeleccionada) {
+                btn.classList.remove('btn-outline-primary');
+                btn.classList.add('btn-brand');
+            } else {
+                btn.classList.remove('btn-brand');
+                btn.classList.add('btn-outline-primary');
+            }
+        });
+    }
+
+    // Ejecutar al cargar
+    document.addEventListener('DOMContentLoaded', () => {
+        console.log('[DEBUG] DOMContentLoaded - initializing buttons');
+        actualizarBotonesAddRamo();
+    });
+
+    // Escuchar cambios en el filtro
+    if (filtroMalla) {
+        filtroMalla.addEventListener('change', () => {
+            console.log('[DEBUG] filtroMalla changed to:', filtroMalla.value);
+            actualizarBotonesAddRamo();
+        });
+    }
+
+    // Exponer función global
+    window.sincronizarBotonesAddRamo = actualizarBotonesAddRamo;
+    console.log('[DEBUG] sincronizarBotonesAddRamo exposed on window');
+})();
+</script>
+{% endif %}

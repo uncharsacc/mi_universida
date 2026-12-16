@@ -126,12 +126,20 @@ class ReservaAdminForm(forms.ModelForm):
 
 class EditarReservaForm(forms.ModelForm):
     """Formulario para editar una reserva existente (solo admin)"""
+
+    id_profesor_asignado = forms.ModelChoiceField(
+        queryset=Usuarios.objects.none(),  # Se define en __init__
+        required=False,
+        empty_label="SIN ASIGNAR",
+        widget=forms.Select(attrs={'class': 'form-select'}),
+        to_field_name='id_usuario'
+    )
+
     class Meta:
         model = AsignacionesClases
         fields = ['nombre_curso', 'id_profesor_asignado']
         widgets = {
             'nombre_curso': forms.TextInput(attrs={'class': 'form-control fw-bold'}),
-            'id_profesor_asignado': forms.Select(attrs={'class': 'form-select'}),
         }
 
     def __init__(self, *args, **kwargs):

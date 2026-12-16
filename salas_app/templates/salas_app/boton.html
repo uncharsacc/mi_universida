@@ -5,9 +5,30 @@
 
     {% if rol|lower == 'administrador' %}
         <button class="btn btn-sm btn-outline-primary border w-100 py-1 mt-1"
-                onclick="abrirModalAdmin('{{ bloque.id_bloque }}', '{{ dia }}', '{{ bloque.hora_inicio|time:'H:i' }}')">
+                id="btnAddRamo_{{ bloque.id_bloque }}_{{ dia }}"
+                onclick="abrirModalAsignacionInteligente('{{ bloque.id_bloque }}', '{{ dia }}', '{{ bloque.hora_inicio|time:'H:i' }}', '{{ hoja_actual_obj.id }}')"
+                disabled>
             <i class="bi bi-plus me-1"></i> Añadir Ramo
         </button>
+
+        {# Admin VIENDO horario de profesor: mostrar botones de disponibilidad DEL PROFESOR #}
+        {% if es_vista_admin_profe %}
+        {# Construimos la llave única para este cuadro: "ID,Dia" #}
+        {% with bloque_dia=bloque.id_bloque|stringformat:"s"|add:","|add:dia %}
+
+            <button class="btn btn-sm w-100 py-2 mt-1
+                {% if bloque_dia in mis_disponibilidades %}btn-success{% else %}btn-outline-warning{% endif %}"
+                onclick="alternarDisponibilidad(this, '{{ dia }}', '{{ bloque.id_bloque }}', '{{ anio_actual_obj.id }}', '{{ profesor_id_disponibilidad|default:"" }}')">
+
+                {% if bloque_dia in mis_disponibilidades %}
+                    <i class="bi bi-check-circle-fill me-1"></i> Seleccionado
+                {% else %}
+                    <i class="bi bi-check-circle me-1"></i> Disponible
+                {% endif %}
+            </button>
+
+        {% endwith %}
+        {% endif %}
 
     {% else %}
         {% if rol|lower == 'profesor' or rol|lower == 'secretario_academico' %}
@@ -16,7 +37,7 @@
 
             <button class="btn btn-sm w-100 py-2 mt-1
                 {% if bloque_dia in mis_disponibilidades %}btn-success{% else %}btn-outline-warning{% endif %}"
-                onclick="alternarDisponibilidad(this, '{{ dia }}', '{{ bloque.id_bloque }}', '{{ anio_actual_obj.id }}')">
+                onclick="alternarDisponibilidad(this, '{{ dia }}', '{{ bloque.id_bloque }}', '{{ anio_actual_obj.id }}', '{{ profesor_id_disponibilidad|default:"" }}')">
 
                 {% if bloque_dia in mis_disponibilidades %}
                     <i class="bi bi-check-circle-fill me-1"></i> Seleccionado

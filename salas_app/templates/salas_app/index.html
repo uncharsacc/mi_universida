@@ -68,6 +68,7 @@
     {% include "salas_app/partials/_modal_admin_reserva.html" %}
     {% include "salas_app/partials/_modal_detalle.html" %}
     {% include "salas_app/partials/_modal_anio_semestre.html" %}
+    {% include "salas_app/partials/_modal_asignacion_inteligente.html" %}
 
     <script type="module">
         import {
@@ -82,7 +83,8 @@
             alternarDisponibilidad,
             filtrarPorMalla,
             resaltarDisponibilidad,
-            filtrarPorSala
+            filtrarPorSala,
+            asignarProfesorAGrupo
         } from "{% static 'js/horario.js' %}";
 
         // Exponer funciones globalmente para onclick inline en templates
@@ -97,6 +99,7 @@
         window.filtrarPorMalla = filtrarPorMalla;
         window.resaltarDisponibilidad = resaltarDisponibilidad;
         window.filtrarPorSala = filtrarPorSala;
+        window.asignarProfesorAGrupo = asignarProfesorAGrupo;
 
         // Inicializar módulo con configuración desde Django
         document.addEventListener('DOMContentLoaded', () => {
@@ -115,22 +118,25 @@
                 esVistaSoloSala: {% if es_vista_solo_sala %}true{% else %}false{% endif %}
             });
 
-            // Auto-inicializar toasts
-            document.querySelectorAll('.toast.mensaje-django').forEach(toastEl => {
-                const toast = new bootstrap.Toast(toastEl);
-                toast.show();
-            });
-
-            // Si estamos viendo horario de un profesor como admin, mostrar info
-            {% if es_vista_admin_profe and profesor_nombre_filtro %}
-            const alertDiv = document.createElement('div');
-            alertDiv.className = 'alert alert-info alert-dismissible fade show mt-3';
-            alertDiv.setAttribute('role', 'alert');
-            alertDiv.innerHTML = '<i class="bi bi-person-badge me-2"></i>Viendo horario de <strong>{{ profesor_nombre_filtro }}</strong> (vista administrador) <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>';
-            document.querySelector('.container-fluid').prepend(alertDiv);
-            {% endif %}
         });
     </script>
+    <script type="module" src="{% static 'js/asignacion_inteligente.js' %}"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Auto-inicializar toasts (después de cargar bootstrap)
+        document.querySelectorAll('.toast.mensaje-django').forEach(toastEl => {
+            const toast = new bootstrap.Toast(toastEl);
+            toast.show();
+        });
+
+        // Si estamos viendo horario de un profesor como admin, mostrar info
+        {% if es_vista_admin_profe and profesor_nombre_filtro %}
+        const alertDiv = document.createElement('div');
+        alertDiv.className = 'alert alert-info alert-dismissible fade show mt-3';
+        alertDiv.setAttribute('role', 'alert');
+        alertDiv.innerHTML = '<i class="bi bi-person-badge me-2"></i>Viendo horario de <strong>{{ profesor_nombre_filtro }}</strong> (vista administrador) <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Cerrar"></button>';
+        document.querySelector('.container-fluid').prepend(alertDiv);
+        {% endif %}
+    </script>
 </body>
 </html>

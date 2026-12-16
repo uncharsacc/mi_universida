@@ -1,0 +1,177 @@
+{# Modal Asignación Inteligente (Admin) - 2 teoría consecutivos + 1 lab opcional #}
+<div class="modal fade" id="modalAsignacionInteligente" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-brand text-white">
+                <h5 class="modal-title fw-semibold"><i class="bi bi-magic me-2"></i>Asignación Manual Inteligente</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <form id="formAsignacionInteligente" novalidate>
+                {% csrf_token %}
+                <div class="modal-body">
+                    <div class="alert alert-brand py-2 text-center mb-4" role="status">
+                        <i class="bi bi-info-circle me-1"></i>
+                        <span id="infoAsignacionInteligente" class="fw-medium"></span>
+                    </div>
+
+                    {# Campos ocultos para la celda seleccionada #}
+                    <input type="hidden" id="ai_hoja_id" name="hoja_id">
+                    <input type="hidden" id="ai_dia" name="dia">
+                    <input type="hidden" id="ai_bloque_inicio_id" name="bloque_inicio_id">
+                    <input type="hidden" id="ai_malla_id_hidden" name="malla_id">
+
+                    <div class="row g-3">
+                        {# 1. MALLA (obligatoria, viene del header) #}
+                        <div class="col-md-4">
+                            <label for="ai_malla_id" class="form-label fw-bold">1. MALLA <span class="text-danger">*</span></label>
+                            <select id="ai_malla_id" class="form-select" required disabled>
+                                <option value="">Seleccione malla en el header...</option>
+                            </select>
+                            <div class="form-text">La malla se selecciona en el filtro superior del horario</div>
+                        </div>
+
+                        {# 2. NIVEL (auto-calculado desde hoja) #}
+                        <div class="col-md-4">
+                            <label for="ai_nivel" class="form-label fw-bold">2. NIVEL</label>
+                            <input type="text" id="ai_nivel" class="form-control" readonly style="background: var(--color-surface-subtle);">
+                        </div>
+
+                        {# 3. AÑO (desde hoja) #}
+                        <div class="col-md-4">
+                            <label for="ai_anio" class="form-label fw-bold">3. AÑO</label>
+                            <input type="text" id="ai_anio" class="form-control" readonly style="background: var(--color-surface-subtle);">
+                        </div>
+
+                        {# 4. ASIGNATURA (solo de la malla+nivel seleccionados) #}
+                        <div class="col-md-6">
+                            <label for="ai_asignatura_id" class="form-label fw-bold">4. ASIGNATURA <span class="text-danger">*</span></label>
+                            <select id="ai_asignatura_id" name="asignatura_id" class="form-select" required disabled>
+                                <option value="">Primero seleccione malla en el header</option>
+                            </select>
+                        </div>
+
+                        {# 5. PROFESOR - TYPEAHEAD con búsqueda #}
+                        <div class="col-md-6">
+                            <label for="ai_profesor_id" class="form-label fw-bold">5. PROFESOR <span class="text-danger">*</span></label>
+                            <div class="position-relative" id="aiProfeContainer">
+                                <select id="ai_profesor_id" name="profesor_id" class="form-select" required style="display: none;">
+                                    <option value="sin_asignar">SIN ASIGNAR</option>
+                                </select>
+                                <div class="input-group" style="width: 100%;">
+                                    <span class="input-group-text bg-transparent border-end-0" style="color: var(--color-text-muted);">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+                                    </span>
+                                    <input type="search" id="ai_profesor_input" class="form-control form-control-sm border-start-0 bg-transparent" placeholder="Buscar profesor..." autocomplete="off" aria-label="Buscar profesor">
+                                    <span class="input-group-text bg-transparent border-start-0 d-none" id="ai_profesor_clear" style="cursor: pointer; color: var(--color-text-muted);">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                                    </span>
+                                </div>
+                                <div class="dropdown-menu dropdown-menu-end shadow-lg typeahead-dropdown" id="ai_profesor_dropdown" style="display: none; min-width: 300px; max-height: 300px; overflow-y: auto; border: 1px solid var(--color-border); border-radius: var(--radius-md); margin-top: 4px; z-index: 1050;">
+                                    <div class="dropdown-header px-3 py-2" style="color: var(--color-text-muted); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; background: var(--color-surface);">Profesores</div>
+                                    <div class="typeahead-items" id="ai_profesor_items"></div>
+                                    <div class="typeahead-empty text-center px-3 py-4 text-muted small d-none" style="color: var(--color-text-muted);">No se encontraron profesores</div>
+                                </div>
+                            </div>
+                            <div id="ai_disponibilidad_feedback" class="form-text"></div>
+                        </div>
+
+                        {# 6. SALA TEORÍA - INLINE PINNED + SEARCH (usa mismo core que header) #}
+                        <div class="col-12">
+                            <label class="form-label fw-bold">6. SALA DE TEORÍA <span class="text-danger">*</span></label>
+                            <div id="aiSalaContainer">
+                                <input type="hidden" id="ai_sala_id" name="sala_id" required>
+
+                                {# INPUT DE BÚSQUEDA #}
+                                <div class="input-group mb-3" style="max-width: 480px;">
+                                    <span class="input-group-text bg-transparent border-end-0" style="color: var(--color-text-muted);">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+                                    </span>
+                                    <input type="search" id="ai_sala_input" class="form-control form-control-sm border-start-0 bg-transparent" placeholder="Filtrar salas (ej: c-3, lab, c404)..." autocomplete="off" aria-label="Filtrar salas de teoría">
+                                    <span class="input-group-text bg-transparent border-start-0 d-none" id="ai_sala_clear" style="cursor: pointer; color: var(--color-text-muted);">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                                    </span>
+                                </div>
+
+                                {# PINNED: YA VISIBLES, NO EN DROPDOWN #}
+                                <div id="ai_sala_pinned_container" class="sala-grid">
+                                    {# Piso -3 - Edificio C #}
+                                    <div class="sala-group" data-group="piso-3">
+                                        <div class="sala-group-header d-flex align-items-center gap-2 mb-2">
+                                            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--color-brand);"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+                                            <span class="fw-medium text-uppercase small" style="color: var(--color-brand); letter-spacing: 0.05em;">Piso -3 - Edificio C</span>
+                                        </div>
+                                        <div class="sala-cards d-flex flex-wrap gap-2" data-group-target="piso-3"></div>
+                                    </div>
+                                    {# Piso -1 - Edificio C #}
+                                    <div class="sala-group" data-group="piso-1">
+                                        <div class="sala-group-header d-flex align-items-center gap-2 mb-2">
+                                            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--color-brand);"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+                                            <span class="fw-medium text-uppercase small" style="color: var(--color-brand); letter-spacing: 0.05em;">Piso -1 - Edificio C</span>
+                                        </div>
+                                        <div class="sala-cards d-flex flex-wrap gap-2" data-group-target="piso-1"></div>
+                                    </div>
+                                    {# Piso 4 - Edificio C #}
+                                    <div class="sala-group" data-group="piso4">
+                                        <div class="sala-group-header d-flex align-items-center gap-2 mb-2">
+                                            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--color-brand);"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+                                            <span class="fw-medium text-uppercase small" style="color: var(--color-brand); letter-spacing: 0.05em;">Piso 4 - Edificio C</span>
+                                        </div>
+                                        <div class="sala-cards d-flex flex-wrap gap-2" data-group-target="piso4"></div>
+                                    </div>
+                                </div>
+
+                                {# MÁS SALAS: se muestra SOLO al buscar y hay coincidencias fuera de pinned #}
+                                <div id="ai_sala_all_section" class="sala-all-section d-none mt-3">
+                                    <div class="sala-group-header d-flex align-items-center gap-2 mb-2">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--color-text-muted);"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.34-4.34"/></svg>
+                                        <span class="fw-medium text-uppercase small" style="color: var(--color-text-muted); letter-spacing: 0.05em;">Más salas</span>
+                                    </div>
+                                    <div class="sala-cards d-flex flex-wrap gap-2" id="ai_sala_all_container"></div>
+                                </div>
+
+                                <div id="ai_sala_empty" class="text-center py-4 text-muted small d-none" style="color: var(--color-text-muted);">No se encontraron salas</div>
+                            </div>
+                            <div id="ai_sala_feedback" class="form-text text-danger"></div>
+                        </div>
+
+                        {# 7. LABORATORIO OPCIONAL #}
+                        <div class="col-12">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="ai_requiere_lab" name="requiere_lab" checked>
+                                <label class="form-check-label fw-medium" for="ai_requiere_lab">
+                                    <i class="bi bi-cpu me-1"></i> Incluir laboratorio (1 bloque, mismo día, no adyacente a teoría)
+                                </label>
+                            </div>
+                            <div class="form-text">
+                                El sistema buscará automáticamente una sala de laboratorio libre en el mismo día,
+                                en un bloque NO adyacente a los 2 bloques de teoría.
+                            </div>
+                        </div>
+
+                        {# RESUMEN VISUAL DE BLOQUES #}
+                        <div class="col-12">
+                            <hr>
+                            <h6 class="fw-bold mb-3"><i class="bi bi-diagram-3 me-2"></i>Resumen de la asignación</h6>
+                            <div id="ai_resumen_bloques" class="d-flex flex-wrap gap-2">
+                                <div class="badge bg-secondary p-2 fs-6" style="min-width: 180px;">
+                                    <i class="bi bi-book me-1"></i> Teoría: <span id="ai_bloque1_label">—</span> + <span id="ai_bloque2_label">—</span>
+                                </div>
+                                <div class="badge bg-info p-2 fs-6" style="min-width: 180px;" id="ai_bloque_lab_badge" style="display: none;">
+                                    <i class="bi bi-cpu me-1"></i> Lab: <span id="ai_bloque_lab_label">—</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+                        <i class="bi bi-x-lg me-1"></i> Cancelar
+                    </button>
+                    <button type="submit" class="btn btn-brand w-100 w-md-auto py-2 fw-medium" id="btnConfirmarInteligente" disabled>
+                        <i class="bi bi-check-lg me-1"></i> Crear Asignación Inteligente
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

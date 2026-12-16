@@ -1,67 +1,196 @@
 {% load static %}
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-bs-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Ingreso - SACC & VISION</title>
+    <title>Ingreso - SACC &amp; VISION</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
     <link rel="stylesheet" href="{% static 'css/design-system.css' %}">
+    <style>
+        body.login-page {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: radial-gradient(circle at top, #1e293b 0%, #0f172a 60%, #090d16 100%);
+            margin: 0;
+            padding: 1rem;
+        }
+
+        .login-card {
+            width: 100%;
+            max-width: 410px;
+            background-color: #161b22;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 16px;
+            padding: 2.25rem 2rem;
+            box-shadow: 0 20px 45px rgba(0, 0, 0, 0.45);
+        }
+
+        .login-header {
+            text-align: center;
+            margin-bottom: 1.75rem;
+        }
+
+        .brand-icon {
+            width: 54px;
+            height: 54px;
+            margin: 0 auto 1rem;
+            border-radius: 14px;
+            background: rgba(59, 130, 246, 0.15);
+            border: 1px solid rgba(59, 130, 246, 0.35);
+            color: #60a5fa;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+        }
+
+        .login-header h3 {
+            color: #f8fafc;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            margin-bottom: 0.25rem;
+        }
+
+        .login-header p {
+            color: #94a3b8;
+            font-size: 0.875rem;
+            margin: 0;
+        }
+
+        .login-card .form-label {
+            color: #cbd5e1;
+            font-size: 0.85rem;
+            font-weight: 500;
+            margin-bottom: 0.4rem;
+        }
+
+        /* Forzar modo oscuro real en inputs y evitar fondo blanco de autofill */
+        .login-card .form-control {
+            background-color: #0d1117 !important;
+            border: 1px solid rgba(255, 255, 255, 0.14) !important;
+            color: #f1f5f9 !important;
+            border-radius: 10px;
+            padding: 0.65rem 0.9rem;
+            font-size: 0.95rem;
+        }
+
+        .login-card .form-control:focus {
+            border-color: #3b82f6 !important;
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2) !important;
+        }
+
+        .login-card .form-control:-webkit-autofill,
+        .login-card .form-control:-webkit-autofill:hover,
+        .login-card .form-control:-webkit-autofill:focus {
+            -webkit-box-shadow: 0 0 0 1000px #0d1117 inset !important;
+            box-shadow: 0 0 0 1000px #0d1117 inset !important;
+            -webkit-text-fill-color: #f1f5f9 !important;
+            caret-color: #f1f5f9;
+            transition: background-color 5000s ease-in-out 0s;
+        }
+
+        #togglePassword {
+            color: #94a3b8 !important;
+            text-decoration: none;
+            z-index: 5;
+            padding: 0.25rem 0.65rem;
+            border: none;
+            background: transparent;
+        }
+
+        #togglePassword:hover {
+            color: #f8fafc !important;
+        }
+
+        .btn-login {
+            background-color: #3b82f6;
+            border: none;
+            border-radius: 10px;
+            color: #ffffff;
+            padding: 0.75rem;
+            font-size: 0.95rem;
+            transition: background-color 0.15s ease, transform 0.1s ease;
+        }
+
+        .btn-login:hover {
+            background-color: #2563eb;
+            color: #ffffff;
+        }
+    </style>
 </head>
 <body class="login-page">
-    <div class="container">
-        <div class="login-card mx-auto">
-            <div class="login-header">
-                <div class="brand-icon">
-                    <i class="bi bi-building-columns"></i>
-                </div>
-                <h3>SACC & VISION</h3>
-                <p>Sistema de Gestión de Salas y Horarios</p>
+    <div class="login-card">
+        <div class="login-header">
+            <div class="brand-icon">
+                <i class="bi bi-buildings-fill"></i>
             </div>
-
-            {% if error %}
-            <div class="alert alert-danger alert-dismissible fade show py-2" role="alert" style="font-size: var(--text-sm);">
-                <i class="bi bi-exclamation-triangle-fill me-2"></i>
-                {{ error }}
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="alert" aria-label="Cerrar"></button>
-            </div>
-            {% endif %}
-
-            <form method="POST" novalidate>
-                {% csrf_token %}
-                <div class="mb-4">
-                    <label for="id_email" class="form-label">Correo Institucional</label>
-                    <input type="email" name="email" id="id_email" class="form-control" placeholder="ejemplo@universidad.edu" required autocomplete="email" autofocus>
-                </div>
-                <div class="mb-4">
-                    <label for="id_password" class="form-label">Contraseña</label>
-                    <input type="password" name="password" id="id_password" class="form-control" placeholder="••••••••" required autocomplete="current-password">
-                </div>
-                <button type="submit" class="btn btn-primary btn-lg w-100 py-3 fw-semibold">
-                    <i class="bi bi-box-arrow-in-right me-2"></i> Entrar al Sistema
-                </button>
-            </form>
-
-            <div class="text-center mt-4">
-                <a href="#" class="text-decoration-none small text-muted">¿Olvidaste tu acceso?</a>
-            </div>
-
-            <hr class="my-4" style="border-color: var(--color-border);">
-            <p class="text-center text-muted small mb-0">
-                <i class="bi bi-shield-lock-fill me-1"></i>
-                Acceso seguro para personal autorizado
-            </p>
+            <h3>SACC &amp; VISION</h3>
+            <p>Sistema de Gestión de Salas y Horarios</p>
         </div>
+
+        {% if error %}
+        <div class="alert alert-danger alert-dismissible fade show py-2" role="alert" style="font-size: 0.85rem;">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i>
+            {{ error }}
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="alert" aria-label="Cerrar"></button>
+        </div>
+        {% endif %}
+
+        <form method="POST" novalidate>
+            {% csrf_token %}
+            <div class="mb-3">
+                <label for="id_email" class="form-label">Correo Institucional</label>
+                <input type="email" name="email" id="id_email" class="form-control" placeholder="ejemplo@universidad.edu" required autocomplete="email" autofocus>
+            </div>
+            <div class="mb-4">
+                <label for="id_password" class="form-label">Contraseña</label>
+                <div class="position-relative">
+                    <input type="password" name="password" id="id_password" class="form-control" placeholder="••••••••" required autocomplete="current-password" style="padding-right: 42px;">
+                    <button type="button" id="togglePassword" class="position-absolute top-50 end-0 translate-middle-y" tabindex="-1" aria-label="Mostrar contraseña">
+                        <i class="bi bi-eye" id="eyeIcon"></i>
+                    </button>
+                </div>
+            </div>
+            <button type="submit" class="btn btn-login w-100 fw-semibold">
+                <i class="bi bi-box-arrow-in-right me-2"></i> Entrar al Sistema
+            </button>
+        </form>
+
+        <div class="text-center mt-3">
+            <a href="#" class="text-decoration-none small" style="color: #94a3b8;">¿Olvidaste tu acceso?</a>
+        </div>
+
+        <hr class="my-4" style="border-color: rgba(255, 255, 255, 0.08);">
+        <p class="text-center small mb-0" style="color: #64748b;">
+            <i class="bi bi-shield-lock-fill me-1"></i>
+            Acceso seguro para personal autorizado
+        </p>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-    // Auto-focus email field
-    document.addEventListener('DOMContentLoaded', () => {
-        const emailInput = document.getElementById('id_email');
-        if (emailInput) emailInput.focus();
-    });
+        document.addEventListener('DOMContentLoaded', () => {
+            const emailInput = document.getElementById('id_email');
+            if (emailInput) emailInput.focus();
+
+            const toggleBtn = document.getElementById('togglePassword');
+            const passwordInput = document.getElementById('id_password');
+            const eyeIcon = document.getElementById('eyeIcon');
+
+            if (toggleBtn && passwordInput && eyeIcon) {
+                toggleBtn.addEventListener('click', () => {
+                    const isPassword = passwordInput.type === 'password';
+                    passwordInput.type = isPassword ? 'text' : 'password';
+                    eyeIcon.classList.toggle('bi-eye', !isPassword);
+                    eyeIcon.classList.toggle('bi-eye-slash', isPassword);
+                    toggleBtn.setAttribute('aria-label', isPassword ? 'Ocultar contraseña' : 'Mostrar contraseña');
+                });
+            }
+        });
     </script>
 </body>
 </html>
