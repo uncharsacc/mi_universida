@@ -21,7 +21,7 @@
                 <select id="filtroMalla" class="form-select form-select-sm" style="width: auto; min-width: 220px;" onchange="filtrarPorMalla(this.value); window.asignacionInteligente?.sincronizarMalla?.(this.value); window.sincronizarBotonesAddRamo?.()">
                     <option value="">-- Seleccionar malla --</option>
                     {% for m in mallas %}
-                        <option value="{{ m.id_malla }}">{{ m.codigo }} - {{ m.nombre }}</option>
+                        <option value="{{ m.id_malla }}" {% if malla_id_url and m.id_malla == malla_id_url %}selected{% endif %}>{{ m.codigo }} - {{ m.nombre }}</option>
                     {% endfor %}
                 </select>
             </div>

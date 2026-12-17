@@ -28,6 +28,9 @@ export function init(config) {
     // URLs from Django
     window.urls = config.urls || {};
 
+    // Año académico fijo (el activo en planificación) y sin selector de hoja
+    configurarAnioAutomatico(config);
+
     // Bind eventos estáticos
     bindStaticEvents();
 
@@ -38,7 +41,7 @@ export function init(config) {
 function bindStaticEvents() {
     $('#select-malla').addEventListener('change', onMallaChange);
     $('#select-nivel').addEventListener('change', onNivelChange);
-    $('#select-anio').addEventListener('change', onAnioChange);
+    $('#select-anio')?.addEventListener('change', onAnioChange);
     $('#btn-cargar').addEventListener('click', onCargarClick);
     $('#btn-generar').addEventListener('click', onGenerarClick);
 }
@@ -71,18 +74,36 @@ async function onMallaChange() {
 
 function onNivelChange() {
     estado.nivel = this.value ? parseInt(this.value) : null;
-    const hojaSelect = $('#select-hoja-semestre');
-    hojaSelect.innerHTML = '<option value="">-- Seleccione nivel --</option>';
-    if (estado.nivel) {
-        const sugerido = (estado.nivel % 2 === 1) ? '1' : '2';
-        const opt = document.createElement('option');
-        opt.value = sugerido;
-        opt.textContent = sugerido === '1' ? '1° Semestre (Auto)' : '2° Semestre (Auto)';
-        hojaSelect.appendChild(opt);
-        hojaSelect.value = sugerido;
-        estado.hojaSemestre = sugerido;
+    // La hoja ("N° Semestre") la decide el servidor a partir del nivel; no hay selector.
+    actualizarBotonCargar();
+}
+
+function ocultarContenedor(el) {
+    if (!el) return;
+    const c = el.closest('[class*="col-"]') || el.parentElement;
+    if (c) c.classList.add('d-none');
+}
+
+function configurarAnioAutomatico(config) {
+    // La hoja ("N° Semestre") la calcula el servidor a partir del nivel: se oculta el selector.
+    ocultarContenedor($('#select-hoja-semestre'));
+
+    // El año académico se ve, pero queda FIJO: es el que está marcado (pin) en la base de datos.
+    const sel = $('#select-anio');
+    const id = config.anioActivoId ? parseInt(config.anioActivoId) : null;
+
+    if (id && sel) {
+        estado.anioId = id;
+        sel.value = String(id);
+        sel.disabled = true;
+        sel.title = 'Año fijado en planificación administrativa (no se puede cambiar aquí)';
+
+        const label = document.querySelector('label[for="select-anio"]');
+        if (label && !label.querySelector('.anio-fijo')) {
+            label.insertAdjacentHTML('beforeend',
+                ' <span class="anio-fijo badge bg-secondary ms-1"><i class="bi bi-pin-fill"></i> fijado</span>');
+        }
     }
-    hojaSelect.disabled = true;
     actualizarBotonCargar();
 }
 
@@ -163,27 +184,27 @@ function buildAsignaturaCardHTML(asig, idx) {
         </div>`;
     }
 
-    // Reserva indicator - mejorado
-    let reservaHTML = '';
-    if (asig.tiene_reserva) {
-        reservaHTML = `
-        <div class="mb-3">
-            <div class="alert alert-info py-2 px-3 small d-none" id="reserva-alert-${idx}" role="alert">
-                <div class="d-flex align-items-center gap-2 flex-wrap">
-                    <i class="bi bi-arrow-repeat text-info"></i>
-                    <strong>Reserva automática activada:</strong>
-                    <span class="text-muted ms-auto me-2">Lab extra por sección:</span>
-                    <input type="number" class="form-control form-control-sm input-num-reservas d-inline-block w-auto"
-                           min="1" max="3" value="1" data-idx="${idx}" style="width: 70px;" aria-label="Número de reservas de lab">
-                    <span class="text-muted">(cada reserva = 1 lab extra)</span>
-                </div>
-                <div class="form-text mt-1">
-                    <i class="bi bi-info-circle me-1"></i>
-                    Se crea: 1 sección normal (2 teoría + 1 lab) + N reservas de lab (solo lab, mismo día u otro)
-                </div>
+    // Reserva indicator - SOLO si tiene_reserva=true (par en BD) Y requiere_lab
+    // Si no tiene reserva en BD, NO se muestra el contador (base siempre 2T+1L)
+    const tieneReservaBD = asig.tiene_reserva === true;
+    const reservaHTML = tieneReservaBD ? `
+    <div class="mb-3">
+        <div class="alert alert-info py-2 px-3 small d-none" id="reserva-alert-${idx}" role="alert">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <i class="bi bi-arrow-repeat text-info"></i>
+                <strong>Reservas de lab extra por sección:</strong>
+                <span class="text-muted ms-auto me-2">N reservas:</span>
+                <input type="number" class="form-control form-control-sm input-num-reservas d-inline-block w-auto"
+                       min="0" max="3" value="0" data-idx="${idx}" style="width: 70px;" aria-label="Número de reservas de lab extra">
+                <span class="text-muted">(cada reserva = 1 lab extra)</span>
             </div>
-        </div>`;
-    }
+            <div class="form-text mt-1">
+                <i class="bi bi-info-circle me-1"></i>
+                Base: 2T + 1L. Cada reserva añade 1L extra (pegada al lab: misma sala, mismo día, bloque consecutivo).
+                <br><span class="text-success"><i class="bi bi-check-circle me-1"></i>Par reserva detectado en BD (código canónico)</span>
+            </div>
+        </div>
+    </div>` : '';
 
     return `
         <div class="card asignatura-card h-100" data-idx="${idx}" data-asig-id="${asig.id}" data-tiene-reserva="${asig.tiene_reserva ? 'true' : 'false'}">
@@ -228,16 +249,23 @@ function buildAsignaturaCardHTML(asig, idx) {
 // EVENTOS EN CADA ASIGNATURA
 // ============================================
 function bindAsignaturaEvents() {
-    $$('.input-total, .input-lab, .input-desc, .input-match, .input-num-reservas').forEach(el => {
+    // Inputs de texto/numero: solo onAsignaturaChange
+    $$('.input-total, .input-desc, .input-num-reservas').forEach(el => {
         el.removeEventListener('input', onAsignaturaChange);
-        el.removeEventListener('change', onAsignaturaChange);
         el.addEventListener('input', onAsignaturaChange);
-        el.addEventListener('change', onAsignaturaChange);
     });
-    // Reserva alert toggle
+    // Checkboxes: change -> onAsignaturaChange + lógica específica
     $$('.input-lab').forEach(chk => {
+        chk.removeEventListener('change', onAsignaturaChange);
         chk.removeEventListener('change', handleReservaAlertToggle);
+        chk.addEventListener('change', onAsignaturaChange);
         chk.addEventListener('change', handleReservaAlertToggle);
+    });
+    $$('.input-match').forEach(chk => {
+        chk.removeEventListener('change', onAsignaturaChange);
+        chk.removeEventListener('change', handleMatchToggle);
+        chk.addEventListener('change', onAsignaturaChange);
+        chk.addEventListener('change', handleMatchToggle);
     });
     bindMatchPanelEvents();
 }
@@ -253,6 +281,7 @@ function handleReservaAlertToggle(e) {
     const chk = e.target;
     const idx = parseInt(chk.dataset.idx);
     const alertEl = $(`#reserva-alert-${idx}`);
+    console.log('[ReservaToggle] idx:', idx, 'checked:', chk.checked);
     if (alertEl) {
         alertEl.classList.toggle('d-none', !chk.checked);
     }
@@ -286,7 +315,12 @@ function handleMatchToggle(e) {
     const summary = $(`#match-summary-${idx}`);
     const asig = estado.asignaturas[idx];
 
-    if (chk.checked && asig.mallas_match.length > 0) {
+    // Filtrar otras mallas (no la actual)
+    const otrasMallas = (asig.mallas_match || []).filter(m => !m.es_actual);
+
+    console.log('[MatchToggle] idx:', idx, 'checked:', chk.checked, 'otrasMallas:', otrasMallas);
+
+    if (chk.checked && otrasMallas.length > 0) {
         renderMatchPanel(idx, asig);
         panel.classList.remove('d-none');
         summary.classList.add('d-none');
@@ -296,8 +330,18 @@ function handleMatchToggle(e) {
         totalInput.removeEventListener('input', onTotalChangeMatch);
         totalInput.addEventListener('input', onTotalChangeMatch);
     } else {
-        panel.classList.add('d-none');
-        panel.innerHTML = '';
+        if (chk.checked && otrasMallas.length === 0) {
+            // No hay otras mallas para hacer match - mostrar aviso
+            panel.innerHTML = `
+                <div class="alert alert-warning py-2 px-3 mb-0">
+                    <i class="bi bi-exclamation-triangle me-1"></i>
+                    No hay otras mallas con esta asignatura en este nivel para hacer Match.
+                </div>`;
+            panel.classList.remove('d-none');
+        } else {
+            panel.classList.add('d-none');
+            panel.innerHTML = '';
+        }
         summary.classList.add('d-none');
         summary.innerHTML = '';
         actualizarPreview(idx);
@@ -318,7 +362,7 @@ function renderMatchPanel(idx, asig) {
     const totalValue = parseInt($(`.input-total[data-idx="${idx}"]`)?.value) || 0;
 
     // Filtrar SOLO otras mallas (no la actual)
-    const otrasMallas = asig.mallas_match?.filter(m => !m.es_actual) || [];
+    const otrasMallas = (asig.mallas_match || []).filter(m => !m.es_actual);
 
     if (otrasMallas.length === 0) {
         panel.innerHTML = `
@@ -440,32 +484,37 @@ function actualizarPreview(idx) {
     const lab = $(`.input-lab[data-idx="${idx}"]`)?.checked || false;
     const match = $(`.input-match[data-idx="${idx}"]`)?.checked || false;
     const tieneReserva = asig.tiene_reserva === true;
-    const numReservas = parseInt($(`.input-num-reservas[data-idx="${idx}"]`)?.value) || 1;
+    const numReservas = parseInt($(`.input-num-reservas[data-idx="${idx}"]`)?.value) || 0;
 
     let texto = '';
     if (total === 0) {
         texto = 'Sin cursos configurados';
     } else {
-        // Cada sección = 2 teoría (fijo) + N labs
+        // Cada sección = 2 teoría (fijo) + 1L base (si lab) + N labs extra (reservas)
         const bloquesTeoria = total * 2;
-        const bloquesLab = lab ? total * numReservas : 0;
-        const totalBloquesNormal = bloquesTeoria + bloquesLab;
+        const bloquesLabBase = lab ? total * 1 : 0;  // 1 lab base por sección
+        const bloquesLabExtra = lab ? total * numReservas : 0;  // labs extra (reservas)
+        const bloquesLabTotal = bloquesLabBase + bloquesLabExtra;
+        const totalBloques = bloquesTeoria + bloquesLabTotal;
 
         let lineas = [];
-        lineas.push(`<strong>Sección normal:</strong> ${total} × (2T + ${lab ? numReservas + 'L' : '0L'}) = ${bloquesTeoria}T + ${bloquesLab}L`);
-
-        // Si tiene reserva y requiere lab, se crea sección reserva automáticamente
-        if (tieneReserva && lab) {
-            const totalBloquesReserva = totalBloquesNormal; // misma config
-            lineas.push(`<strong>Sección reserva (auto):</strong> ${total} × (2T + ${numReservas}L) = ${bloquesTeoria}T + ${bloquesLab}L`);
-            const grandTotal = totalBloquesNormal + totalBloquesReserva;
-            lineas.push(`<strong class="text-primary">Total: ${total * 2} secciones = ${grandTotal} bloques (${bloquesTeoria * 2}T + ${bloquesLab * 2}L)</strong>`);
-            texto = lineas.join('<br>');
+        if (lab) {
+            if (tieneReserva) {
+                lineas.push(`<strong>Cada sección:</strong> 2T + 1L (base) + ${numReservas}L (reserva) = 2T + ${1 + numReservas}L`);
+                lineas.push(`<strong>Total (${total} secciones):</strong> ${bloquesTeoria}T + ${bloquesLabBase}L + ${bloquesLabExtra}L = <strong class="text-primary">${totalBloques} bloques</strong>`);
+                if (numReservas > 0) {
+                    lineas.push(`<span class="text-success small"><i class="bi bi-check-circle me-1"></i>Reserva: ${numReservas} lab(s) pegado(s) al lab de cada sección</span>`);
+                }
+            } else {
+                // Sin reserva en BD: solo 2T + 1L base, sin contador de reservas
+                lineas.push(`<strong>Cada sección:</strong> 2T + 1L (base) = 2T + 1L`);
+                lineas.push(`<strong>Total (${total} secciones):</strong> ${bloquesTeoria}T + ${bloquesLabBase}L = <strong class="text-primary">${totalBloques} bloques</strong>`);
+                lineas.push(`<span class="text-muted small"><i class="bi bi-info-circle me-1"></i>Sin par reserva en BD; solo 1 lab base por sección</span>`);
+            }
         } else {
-            texto = `${total} sección${total > 1 ? 'es' : ''} = ${bloquesTeoria}T`;
-            if (lab) texto += ` + ${bloquesLab}L (${numReservas} por sección)`;
-            texto += ` = <strong>${totalBloquesNormal} bloques</strong>`;
+            lineas.push(`${total} sección${total > 1 ? 'es' : ''} = ${bloquesTeoria}T = <strong>${totalBloques} bloques</strong>`);
         }
+        texto = lineas.join('<br>');
 
         if (match) {
             const panel = $(`#match-panel-${idx}`);
@@ -559,7 +608,8 @@ async function onGenerarClick() {
             });
         }
 
-        const numReservas = parseInt($(`.input-num-reservas[data-idx="${idx}"]`)?.value) || 1;
+        const nRaw = parseInt($(`.input-num-reservas[data-idx="${idx}"]`)?.value);
+        const numReservas = (lab && asig.tiene_reserva === true && !Number.isNaN(nRaw)) ? Math.max(0, Math.min(3, nRaw)) : 0;
 
         items.push({
             asignatura_id: asig.id,
@@ -584,7 +634,9 @@ async function onGenerarClick() {
         items: items
     };
 
-    setSpinner(true);
+    const btnOriginalHTML = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Generando...';
 
     try {
         const resp = await fetch(window.urls.generadorRapido || '/generador-rapido/', {
@@ -600,14 +652,17 @@ async function onGenerarClick() {
 
         if (data.status === 'ok') {
             showToast(data.message, 'success');
-            resetForm();
+            // NO resetForm() - mantener valores para que el usuario vea qué se generó
+            // El usuario puede hacer "Cargar Asignaturas" de nuevo si quiere regenerar
         } else {
             showToast(data.message, 'error');
         }
     } catch (e) {
         showToast('Error de conexión: ' + e.message, 'error');
     } finally {
-        setSpinner(false);
+        btn.disabled = false;
+        btn.innerHTML = btnOriginalHTML;
+        actualizarBotonGenerar();
     }
 }
 

@@ -58,6 +58,37 @@ export function init(config) {
         initSalaTypeaheadDropdown();  // Nueva versión usando core compartido
         initProfeTypeahead();
     }, 150);
+
+    // Aplicar filtro de malla si viene en URL o en sessionStorage (para mantener tras recarga)
+    const mallaSelect = document.getElementById('filtroMalla');
+    if (mallaSelect) {
+        // 1. Prioridad: parámetro URL ?malla_id=
+        const urlParams = new URLSearchParams(window.location.search);
+        const mallaIdUrl = urlParams.get('malla_id');
+
+        // 2. Fallback: sessionStorage (guardado al cambiar el select)
+        const mallaIdSession = sessionStorage.getItem('filtroMallaId');
+
+        // 3. Valor actual del select (si el template lo marcó selected)
+        const mallaIdSelect = mallaSelect.value;
+
+        const mallaIdAplicar = mallaIdUrl || mallaIdSelect || mallaIdSession;
+        if (mallaIdAplicar) {
+            mallaSelect.value = mallaIdAplicar;
+            sessionStorage.setItem('filtroMallaId', mallaIdAplicar);
+            // Pequeño delay para que el DOM de ramos esté renderizado
+            setTimeout(() => filtrarPorMalla(mallaIdAplicar), 50);
+        }
+
+        // Guardar en sessionStorage cada vez que cambie el select
+        mallaSelect.addEventListener('change', () => {
+            if (mallaSelect.value) {
+                sessionStorage.setItem('filtroMallaId', mallaSelect.value);
+            } else {
+                sessionStorage.removeItem('filtroMallaId');
+            }
+        });
+    }
 }
 
 // ============================================
@@ -193,12 +224,24 @@ async function handleDrop(e) {
         console.log('[DragDrop] Response data:', data);
 
         if (data.status === 'ok') {
-            // Mover visualmente el elemento (usar referencia guardada)
-            const contenedorDestino = celda.querySelector('.contenedor-celda-admin');
-            if (contenedorDestino && elementoAMover && elementoAMover.nodeType === Node.ELEMENT_NODE) {
-                contenedorDestino.appendChild(elementoAMover);
+            // Mover todos los bloques que movió el servidor (la pieza arrastrada y sus parejas)
+            const movidos = data.moved || [];
+            if (movidos.length > 0) {
+                movidos.forEach(m => {
+                    const el = document.querySelector(`.ramo-minimizada[data-asignacion-id="${m.id}"]`);
+                    const celdaDestino = document.querySelector(`.celda-reserva[data-dia="${m.dia}"][data-bloque="${m.bloque_id}"] .contenedor-celda-admin`);
+                    if (el && celdaDestino) {
+                        celdaDestino.appendChild(el);
+                    }
+                });
             } else {
-                console.warn('[DragDrop] Elemento no válido para mover visualmente');
+                // Fallback si el servidor no devolvió lista moved
+                const contenedorDestino = celda.querySelector('.contenedor-celda-admin');
+                if (contenedorDestino && elementoAMover && elementoAMover.nodeType === Node.ELEMENT_NODE) {
+                    contenedorDestino.appendChild(elementoAMover);
+                } else {
+                    console.warn('[DragDrop] Elemento no válido para mover visualmente');
+                }
             }
             showToast('Clase movida correctamente', 'success');
         } else {
@@ -423,7 +466,13 @@ export async function asignarProfesorAGrupo() {
 
 export function confirmarEliminarDesdeModal() {
     if (reservaSeleccionadaId && urls.eliminarReserva) {
-        window.location.href = urls.eliminarReserva.replace('0', reservaSeleccionadaId);
+        const mallaSelect = document.getElementById('filtroMalla');
+        const mallaId = mallaSelect ? mallaSelect.value : '';
+        let url = urls.eliminarReserva.replace('0', reservaSeleccionadaId);
+        if (mallaId) {
+            url += (url.includes('?') ? '&' : '?') + 'malla_id=' + encodeURIComponent(mallaId);
+        }
+        window.location.href = url;
     }
 }
 

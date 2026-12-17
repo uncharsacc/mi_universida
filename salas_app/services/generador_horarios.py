@@ -16,6 +16,11 @@ CAMBIOS:
   con un valor de un intento anterior).
 - _construir_demandas (Match): lo no repartido a otras mallas queda en la malla
   principal, que debe conservar al menos 1 sección.
+
+CAMBIOS (versión actual):
+- Día 'Sábado' con tilde (antes 'Sabado': esos bloques no se veían en la tabla).
+- Reserva = lab extra PEGADO al lab (misma sala, mismo día, bloque consecutivo); N puede ser 0.
+- Verificación de integridad por sección (si queda incompleta, rollback total).
 """
 import random
 import unicodedata
@@ -200,7 +205,7 @@ def generar_horarios_masivo(malla_id, semestre_id, items_config, nivel=None, hoj
         demandas_por_malla[malla_id_key].append(d)
 
     # 4. Preparar datos comunes para algoritmo
-    dias = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sabado']
+    dias = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
     bloques_ordenados = list(BloquesHorarios.objects.all().order_by('hora_inicio'))
 
     # REGLAS ESTRICTAS DE SALAS:
@@ -247,6 +252,10 @@ def generar_horarios_masivo(malla_id, semestre_id, items_config, nivel=None, hoj
                 for dia, bloque_id, sala_id in existentes:
                     ocupacion.add((dia, bloque_id, sala_id))
 
+                # Tracking de bloques de teoría usados por (asignatura_id, malla_id)
+                # Para distribuir secciones de la misma asignatura en bloques distintos
+                teoria_bloques_usados = defaultdict(set)
+
                 # Ordenar demandas de esta malla por dificultad
                 demandas_malla.sort(key=lambda d: (
                     0 if d['requiere_lab'] else 1,
@@ -264,6 +273,7 @@ def generar_horarios_masivo(malla_id, semestre_id, items_config, nivel=None, hoj
                         salas_lab_fisica=salas_lab_fisica,
                         ocupacion=ocupacion,
                         salida=asignaciones_creadas,
+                        teoria_bloques_usados=teoria_bloques_usados,
                     )
                     # CORREGIDO: el chequeo va DENTRO del bucle, para que el
                     # rollback se active si CUALQUIER curso no cabe.
@@ -284,38 +294,52 @@ def generar_horarios_masivo(malla_id, semestre_id, items_config, nivel=None, hoj
 
 def _construir_demandas(items_config, malla_principal_id):
     """
-    Convierte la config del formulario en lista plana de cursos a crear.
-    Cada entrada = un curso individual con todos sus datos.
+    Convierte la config del formulario en lista plana de secciones a crear.
 
-    LOGICA RESERVA:
-    - Si un curso normal requiere lab y tiene par reserva, auto-agregar la reserva
-    - Cada sección = 2 teoría (fijo) + N labs (configurable via num_reservas)
-    - N labs = num_reservas (1 o 2 típicamente)
-    - Nunca se desmarca/elimina el curso normal base
+    MODELO:
+    - Sección sin lab    = 2T
+    - Sección con lab    = 2T + 1L + N reservas
+    - Cada reserva es un lab EXTRA pegado al lab (misma sala, mismo día, bloque consecutivo).
+    - N puede ser 0, 1, 2 o 3. Solo aplica si requiere lab Y la asignatura tiene reserva.
     """
     demandas = []
     malla_principal = Malla.objects.get(pk=malla_principal_id)
+    malla_principal_int = int(malla_principal_id)
 
     for item in items_config:
         asignatura = Asignatura.objects.get(pk=item['asignatura_id'])
-        total = item['total_cursos']
-        requiere_lab = item.get('lab', False)
-        num_reservas = item.get('num_reservas', 1)  # N labs por sección
+        total = int(item['total_cursos'])
+        requiere_lab = bool(item.get('lab', False))
         descripcion = item.get('descripcion', '')
         match = item.get('match', False)
         distribucion = item.get('distribucion', {})
 
-        malla_principal_int = int(malla_principal_id)
+        # --- Reservas: respetar 0; limitar a 0..3 ---
+        try:
+            pedido = int(item.get('num_reservas', 0))
+        except (TypeError, ValueError):
+            pedido = 0
+        pedido = max(0, min(3, pedido))
 
+        tiene_reserva = False
+        if requiere_lab:
+            rel = MallaAsignaturaSemestre.objects.filter(
+                malla=malla_principal, asignatura=asignatura
+            ).first()
+            if rel:
+                tiene_reserva = _get_reserva_pair(
+                    malla_principal_int, rel.nivel, asignatura.id_asignatura
+                ) is not None
+        num_reservas = pedido if (requiere_lab and tiene_reserva) else 0
+
+        # --- Reparto entre mallas (Match) ---
         if match and distribucion:
-            # Normalizar claves a int (el JSON las manda como texto)
             cursos_por_malla = {}
             for k, v in distribucion.items():
                 cursos_por_malla[int(k)] = cursos_por_malla.get(int(k), 0) + int(v)
         else:
             cursos_por_malla = {malla_principal_int: total}
 
-        # Validar que lo repartido no exceda el total
         suma = sum(cursos_por_malla.values())
         if suma > total:
             raise GenerationError(
@@ -331,46 +355,19 @@ def _construir_demandas(items_config, malla_principal_id):
                 f"la malla principal debe quedar con al menos 1 sección"
             )
 
-        # Lo que no se repartió a otras mallas queda en la malla principal
+        # Lo no repartido queda en la malla principal
         resto = total - suma
         if resto > 0:
             cursos_por_malla[malla_principal_int] = cursos_por_malla.get(malla_principal_int, 0) + resto
 
-        # --- LOGICA RESERVA: Detectar si esta asignatura tiene par reserva ---
-        # Solo aplica al curso normal (no a la reserva misma)
-        reserva_asignatura_id = None
-        if requiere_lab:
-            # Buscar par reserva para esta asignatura en esta malla y nivel
-            from salas_app.models import MallaAsignaturaSemestre
-            rel = MallaAsignaturaSemestre.objects.filter(
-                malla=malla_principal,
-                asignatura=asignatura
-            ).first()
-            if rel:
-                nivel = rel.nivel
-                reserva_asignatura_id = _get_reserva_pair(malla_principal_id, nivel, asignatura.id_asignatura)
-
-        # Crear una demanda por cada curso
+        # --- Una demanda por sección ---
         curso_global = 0
         for malla_id, cant in cursos_por_malla.items():
             if cant <= 0:
                 continue
             malla = Malla.objects.get(pk=malla_id)
-
-            # Obtener asignatura reserva si existe
-            asignatura_reserva = None
-            if reserva_asignatura_id:
-                try:
-                    asignatura_reserva = Asignatura.objects.get(pk=reserva_asignatura_id)
-                except Asignatura.DoesNotExist:
-                    pass
-
-            # Crear demandas: una por cada sección (curso)
-            # Cada sección = 2 teoría + num_reservas labs
-            # Si hay reserva, crear también la sección reserva con misma configuración
             for n in range(1, cant + 1):
                 curso_global += 1
-                # Sección NORMAL
                 demandas.append({
                     'asignatura': asignatura,
                     'malla': malla,
@@ -380,230 +377,152 @@ def _construir_demandas(items_config, malla_principal_id):
                     'num_reservas': num_reservas,
                     'descripcion': descripcion,
                     'bloques_teoria': 2,
-                    'bloques_lab': num_reservas if requiere_lab else 0,
+                    'bloques_lab': 1 if requiere_lab else 0,
                     'es_reserva': False,
                 })
-
-                # Sección RESERVA (si aplica - solo si hay par reserva y requiere lab)
-                if requiere_lab and asignatura_reserva:
-                    curso_global += 1
-                    demandas.append({
-                        'asignatura': asignatura_reserva,
-                        'malla': malla,
-                        'curso_num': curso_global,
-                        'curso_malla': n,
-                        'requiere_lab': True,
-                        'num_reservas': num_reservas,
-                        'descripcion': descripcion + ' (Reserva)',
-                        'bloques_teoria': 2,
-                        'bloques_lab': num_reservas,
-                        'es_reserva': True,
-                    })
 
     return demandas
 
 
-def _asignar_demanda(demanda, hoja, dias, bloques_ordenados, salas_teoria, salas_lab_fisica, ocupacion, salida):
+def _buscar_slot_labs(dia, i, dias_shuffled, bloques_ordenados, salas_lab, ocupacion, total_labs):
     """
-    Intenta ubicar UN curso (demanda) en el horario.
-    Regla: 2 teoría consecutivos + 1 lab (mismo día, no haciendo 3 seguidos).
+    Busca una racha de `total_labs` bloques CONSECUTIVOS libres en UNA misma sala de
+    laboratorio y en UN mismo día: el primero es el lab y los siguientes son sus reservas.
+    Reglas respecto a la teoría (bloques i e i+1 del día `dia`):
+    - Otro día: cualquier racha libre (se prefieren bloques distintos a los de teoría).
+    - Mismo día: la racha NO puede quedar pegada a la teoría (no 3+ bloques seguidos).
+    Retorna ([bloques], sala, dia) o None.
+    """
+    n = len(bloques_ordenados)
+    if total_labs > n:
+        return None
+    prohibidos_mismo_dia = {i - 1, i, i + 1, i + 2}
+    inicios = range(n - total_labs + 1)
 
-    REGLAS ESTRICTAS:
-    - requiere_lab=True (Química, Mecánica fluidos, Química orgánica, Calor y ondas):
-        * Teoría -> salas_teoria (NO Laboratorio)
-        * Lab -> SOLO salas_lab_fisica (tipo "Laboratorio" = C-1 piso -1)
-    - requiere_lab=False (cursos normales):
-        * Teoría -> salas_teoria (NO Laboratorio)
-        * NUNCA usan salas_lab_fisica
+    def racha(j):
+        return [j + k for k in range(total_labs)]
+
+    fases = [
+        # 1) otro día, bloques distintos a los de teoría
+        [(d, j) for d in dias_shuffled if d != dia for j in inicios
+         if not any(x in (i, i + 1) for x in racha(j))],
+        # 2) mismo día, sin quedar pegada a la teoría
+        [(dia, j) for j in inicios
+         if not any(x in prohibidos_mismo_dia for x in racha(j))],
+        # 3) otro día, cualquier racha (último recurso)
+        [(d, j) for d in dias_shuffled if d != dia for j in inicios],
+    ]
+    for fase in fases:
+        for d, j in fase:
+            for sala in salas_lab:
+                if all((d, bloques_ordenados[x].id_bloque, sala.id_sala) not in ocupacion
+                       for x in racha(j)):
+                    return ([bloques_ordenados[x] for x in racha(j)], sala, d)
+    return None
+
+
+def _asignar_demanda(demanda, hoja, dias, bloques_ordenados, salas_teoria, salas_lab_fisica, ocupacion, salida, teoria_bloques_usados):
     """
+    Ubica UNA sección completa: 2T consecutivos + 1L (si requiere) + N reservas.
+    - Teoría  -> salas que NO son Laboratorio (misma sala para los 2 bloques)
+    - Lab     -> solo salas tipo Laboratorio
+    - Reservas-> PEGADAS al lab: misma sala, mismo día y bloques consecutivos
+                 (lab, reserva 1, reserva 2, ...)
+    Todo comparte grupo_asignacion. Si la sección no queda completa, lanza
+    GenerationError (rollback total): nunca quedan secciones a medias.
+    """
+    import uuid
+
     asignatura = demanda['asignatura']
     malla = demanda['malla']
-    curso_num = demanda['curso_num']
     curso_malla = demanda['curso_malla']
     requiere_lab = demanda['requiere_lab']
-    descripcion = demanda['descripcion']
+    num_reservas = demanda.get('num_reservas', 0) if requiere_lab else 0
+    total_labs = (1 + num_reservas) if requiere_lab else 0
 
-    # Nombre base para las asignaciones - usar nombre completo
-    nombre_base = f"{asignatura.nombre} C{curso_malla} ({malla.codigo})"
+    nombre_base = f"{asignatura.nombre} ({malla.codigo})\nNRC{curso_malla}"
 
-    # Barajar días para no sesgar siempre a Lunes
+    teoria_key = (asignatura.id_asignatura, malla.id_malla)
+    indices_usados = teoria_bloques_usados[teoria_key]
+
     dias_shuffled = dias[:]
     random.shuffle(dias_shuffled)
-
-    # Barajar salas de teoría
     salas_t_shuffled = salas_teoria[:]
     random.shuffle(salas_t_shuffled)
-
-    # Barajar salas de lab físico (solo si requiere_lab)
     salas_lab_shuffled = salas_lab_fisica[:]
     random.shuffle(salas_lab_shuffled)
 
-    for dia in dias_shuffled:
-        # --- 1. Buscar 2 bloques consecutivos para TEORÍA ---
-        for sala_t in salas_t_shuffled:
-            for i in range(len(bloques_ordenados) - 1):  # -1 porque necesitamos 2 consecutivos
-                b1 = bloques_ordenados[i]
-                b2 = bloques_ordenados[i + 1]
+    n_bloques = len(bloques_ordenados)
 
-                # Verificar que ambos bloques estén libres en esta sala+día
-                key1 = (dia, b1.id_bloque, sala_t.id_sala)
-                key2 = (dia, b2.id_bloque, sala_t.id_sala)
+    # Primero intenta repartir las secciones en bloques distintos; si no cabe, relaja
+    for evitar_repetidos in (True, False):
+        for dia in dias_shuffled:
+            for sala_t in salas_t_shuffled:
+                for i in range(n_bloques - 1):
+                    b1 = bloques_ordenados[i]
+                    b2 = bloques_ordenados[i + 1]
 
-                if key1 in ocupacion or key2 in ocupacion:
-                    continue
-
-                # --- TEORÍA ENCONTRADA ---
-                # Ahora buscar LAB si requiere
-                bloques_teoria = [b1, b2]
-                bloque_lab = None
-                sala_lab = None
-                dia_lab = dia  # CORREGIDO: se reinicia en cada intento
-
-                if requiere_lab:
-                    # Buscar 1 bloque lab en MISMO DÍA
-                    # Regla: NO hacer 3 seguidos (teoría 2 + lab 1 pegado)
-                    # Buscar bloques NO adyacentes a la teoría
-                    indices_teoria = {i, i + 1}
-                    indices_prohibidos = {i - 1, i, i + 1, i + 2}  # adyacentes + teoría
-
-                    for sala_l in salas_lab_shuffled:
-                        for j, b_lab in enumerate(bloques_ordenados):
-                            if j in indices_prohibidos:
-                                continue  # haría 3 seguidos o pegado
-
-                            key_lab = (dia, b_lab.id_bloque, sala_l.id_sala)
-                            if key_lab in ocupacion:
-                                continue
-
-                            # LAB ENCONTRADO en mismo día
-                            bloque_lab = b_lab
-                            sala_lab = sala_l
-                            dia_lab = dia
-                            break
-                        if bloque_lab:
-                            break
-
-                    # Si no cabe lab en mismo día, buscar en OTRO DÍA
-                    if not bloque_lab:
-                        for dia_l in dias_shuffled:
-                            if dia_l == dia:
-                                continue
-                            for sala_l in salas_lab_shuffled:
-                                for b_lab in bloques_ordenados:
-                                    key_lab = (dia_l, b_lab.id_bloque, sala_l.id_sala)
-                                    if key_lab in ocupacion:
-                                        continue
-                                    bloque_lab = b_lab
-                                    sala_lab = sala_l
-                                    dia_lab = dia_l
-                                    break
-                                if bloque_lab:
-                                    break
-                            if bloque_lab:
-                                break
-
-                    if not bloque_lab:
-                        continue  # Probar siguiente sala/día para teoría
-
-                # --- ÉXITO: Crear asignaciones ---
-                import uuid
-                color = _color_por_asignatura(asignatura.id_asignatura)
-                # Generar UUID único para este grupo (2 teoría + N labs)
-                grupo_uuid = uuid.uuid4()
-
-                # Teoría (2 bloques)
-                for b in bloques_teoria:
-                    a = AsignacionesClases.objects.create(
-                        id_sala=sala_t,
-                        id_bloque=b,
-                        dia_semana=dia,
-                        nombre_curso=f"{nombre_base} (Teoría)",
-                        nombre_profesor="SIN ASIGNAR",
-                        id_profesor_asignado=None,
-                        hoja=hoja,
-                        color_hex=color,
-                        grupo_asignacion=grupo_uuid,
-                    )
-                    salida.append(a)
-                    ocupacion.add((dia, b.id_bloque, sala_t.id_sala))
-
-                # Labs (N bloques) si requiere
-                if requiere_lab:
-                    num_labs = demanda.get('bloques_lab', 1)
-                    # Ya encontramos el primer lab arriba, usarlo y buscar los adicionales
-                    labs_asignados = [(bloque_lab, sala_lab, dia_lab)]
-
-                    # Buscar labs adicionales si num_labs > 1
-                    for lab_idx in range(1, num_labs):
-                        lab_encontrado = False
-                        # Buscar en mismo día primero
-                        for sala_l in salas_lab_shuffled:
-                            for j, b_lab in enumerate(bloques_ordenados):
-                                # Evitar adyacentes a teoría y a labs ya asignados
-                                indices_prohibidos_lab = {i - 1, i, i + 1, i + 2}
-                                for (b_exist, _, _) in labs_asignados:
-                                    idx_exist = bloques_ordenados.index(b_exist) if b_exist in bloques_ordenados else -1
-                                    if idx_exist >= 0:
-                                        indices_prohibidos_lab.update({idx_exist - 1, idx_exist, idx_exist + 1})
-
-                                if j in indices_prohibidos_lab:
-                                    continue
-
-                                key_lab = (dia, b_lab.id_bloque, sala_l.id_sala)
-                                if key_lab in ocupacion:
-                                    continue
-
-                                labs_asignados.append((b_lab, sala_l, dia))
-                                lab_encontrado = True
-                                break
-                            if lab_encontrado:
-                                break
-
-                        # Si no en mismo día, buscar en otros días
-                        if not lab_encontrado:
-                            for dia_l in dias_shuffled:
-                                if dia_l == dia:
-                                    continue
-                                for sala_l in salas_lab_shuffled:
-                                    for b_lab in bloques_ordenados:
-                                        key_lab = (dia_l, b_lab.id_bloque, sala_l.id_sala)
-                                        if key_lab in ocupacion:
-                                            continue
-                                        labs_asignados.append((b_lab, sala_l, dia_l))
-                                        lab_encontrado = True
-                                        break
-                                    if lab_encontrado:
-                                        break
-                                if lab_encontrado:
-                                    break
-
-                        if not lab_encontrado:
-                            # No se pudo ubicar lab adicional, rollback y probar siguiente sala/día
-                            break
-
-                    # Si no se pudieron ubicar todos los labs, continuar buscando
-                    if len(labs_asignados) != num_labs:
+                    if (dia, b1.id_bloque, sala_t.id_sala) in ocupacion:
+                        continue
+                    if (dia, b2.id_bloque, sala_t.id_sala) in ocupacion:
+                        continue
+                    if evitar_repetidos and (i in indices_usados or (i + 1) in indices_usados):
                         continue
 
-                    # Crear asignaciones para todos los labs
-                    for idx_lab, (b_lab, s_lab, d_lab) in enumerate(labs_asignados):
-                        a = AsignacionesClases.objects.create(
-                            id_sala=s_lab,
-                            id_bloque=b_lab,
-                            dia_semana=d_lab,
-                            nombre_curso=f"{nombre_base} (Lab{idx_lab + 1})" if num_labs > 1 else f"{nombre_base} (Lab)",
-                            nombre_profesor="SIN ASIGNAR",
-                            id_profesor_asignado=None,
-                            hoja=hoja,
-                            color_hex=color,
-                            grupo_asignacion=grupo_uuid,
+                    lab_slot = None
+                    if requiere_lab:
+                        lab_slot = _buscar_slot_labs(
+                            dia, i, dias_shuffled, bloques_ordenados,
+                            salas_lab_shuffled, ocupacion, total_labs
                         )
-                        salida.append(a)
-                        ocupacion.add((d_lab, b_lab.id_bloque, s_lab.id_sala))
+                        if lab_slot is None:
+                            continue
 
-                return True  # Éxito total para esta demanda
+                    # ---- Crear la sección completa ----
+                    color = _color_por_asignatura(asignatura.id_asignatura)
+                    grupo_uuid = uuid.uuid4()
+                    nuevas = []
 
-    return False  # No se pudo ubicar
+                    for b in (b1, b2):
+                        nuevas.append(AsignacionesClases.objects.create(
+                            id_sala=sala_t, id_bloque=b, dia_semana=dia,
+                            nombre_curso=f"{nombre_base.replace(chr(10), ' (Teoría)' + chr(10), 1)}" if '\n' in nombre_base else f"{nombre_base} (Teoría)",
+                            nombre_profesor="SIN ASIGNAR", id_profesor_asignado=None,
+                            hoja=hoja, color_hex=color, grupo_asignacion=grupo_uuid,
+                        ))
+                        ocupacion.add((dia, b.id_bloque, sala_t.id_sala))
+                    indices_usados.add(i)
+                    indices_usados.add(i + 1)
+
+                    if requiere_lab:
+                        bloques_lab, sala_lab, dia_lab = lab_slot
+                        for k, b_lab in enumerate(bloques_lab):
+                            if k == 0:
+                                sufijo = "(Lab)"
+                            elif num_reservas == 1:
+                                sufijo = "(Lab Reserva)"
+                            else:
+                                sufijo = f"(Lab Reserva {k})"
+                            nuevas.append(AsignacionesClases.objects.create(
+                                id_sala=sala_lab, id_bloque=b_lab, dia_semana=dia_lab,
+                                nombre_curso=f"{nombre_base.replace(chr(10), f' {sufijo}' + chr(10), 1)}" if '\n' in nombre_base else f"{nombre_base} {sufijo}",
+                                nombre_profesor="SIN ASIGNAR", id_profesor_asignado=None,
+                                hoja=hoja, color_hex=color, grupo_asignacion=grupo_uuid,
+                            ))
+                            ocupacion.add((dia_lab, b_lab.id_bloque, sala_lab.id_sala))
+
+                    # ---- Verificación de integridad ----
+                    esperados = 2 + total_labs
+                    if len(nuevas) != esperados:
+                        raise GenerationError(
+                            f"Sección incompleta: {asignatura.codigo} NRC{curso_malla} "
+                            f"({malla.codigo}) creó {len(nuevas)} de {esperados} bloques"
+                        )
+
+                    salida.extend(nuevas)
+                    return True
+
+    return False
 
 
 def _color_por_asignatura(asignatura_id):

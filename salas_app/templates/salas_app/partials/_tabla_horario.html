@@ -31,8 +31,8 @@
                                         data-sala="{{ res.id_sala.id_sala }}"
                                         data-asignacion-id="{{ res.id_asignacion }}"
                                         data-grupo-asignacion="{{ res.grupo_asignacion|default:'' }}"
-                                        onclick="verDetalleReserva('{{ res.id_asignacion }}', '{{ res.nombre_curso }}', '{{ res.nombre_profesor }}', '{{ res.id_sala.nombre_sala }}', '{{ res.id_profesor_asignado_id }}', '{{ res.id_sala.tipo_sala }}', '{{ res.id_sala.capacidad }}')">
-                                        <strong>{{ res.nombre_curso }}</strong>
+                                        onclick="verDetalleReserva('{{ res.id_asignacion }}', '{{ res.nombre_curso|escapejs }}', '{{ res.nombre_profesor }}', '{{ res.id_sala.nombre_sala }}', '{{ res.id_profesor_asignado_id }}', '{{ res.id_sala.tipo_sala }}', '{{ res.id_sala.capacidad }}')">
+                                        <strong>{{ res.nombre_curso|linebreaksbr }}</strong>
                                         <small>{{ res.nombre_profesor }}</small>
                                     </div>
                                 {% endif %}
@@ -51,8 +51,9 @@
                                         data-malla="{{ res.malla_id }}"
                                         data-sala="{{ res.id_sala.id_sala }}"
                                         data-asignacion-id="{{ res.id_asignacion }}"
-                                        onclick="verDetalleReserva('{{ res.id_asignacion }}', '{{ res.nombre_curso }}', '{{ res.nombre_profesor }}', '{{ res.id_sala.nombre_sala }}', '{{ res.id_profesor_asignado_id }}', '{{ res.id_sala.tipo_sala }}', '{{ res.id_sala.capacidad }}')">
-                                        <strong>{{ res.nombre_curso }}</strong>
+                                        data-grupo-asignacion="{{ res.grupo_asignacion|default:'' }}"
+                                        onclick="verDetalleReserva('{{ res.id_asignacion }}', '{{ res.nombre_curso|escapejs }}', '{{ res.nombre_profesor }}', '{{ res.id_sala.nombre_sala }}', '{{ res.id_profesor_asignado_id }}', '{{ res.id_sala.tipo_sala }}', '{{ res.id_sala.capacidad }}')">
+                                        <strong>{{ res.nombre_curso|linebreaksbr }}</strong>
                                         <small>{{ res.nombre_profesor }}</small>
                                     </div>
                                 {% endif %}
@@ -71,8 +72,9 @@
                                         data-malla="{{ res.malla_id }}"
                                         data-sala="{{ res.id_sala.id_sala }}"
                                         data-asignacion-id="{{ res.id_asignacion }}"
-                                        onclick="verDetalleReserva('{{ res.id_asignacion }}', '{{ res.nombre_curso }}', '{{ res.nombre_profesor }}', '{{ res.id_sala.nombre_sala }}', '{{ res.id_profesor_asignado_id }}', '{{ res.id_sala.tipo_sala }}', '{{ res.id_sala.capacidad }}')">
-                                        <strong>{{ res.nombre_curso }}</strong>
+                                        data-grupo-asignacion="{{ res.grupo_asignacion|default:'' }}"
+                                        onclick="verDetalleReserva('{{ res.id_asignacion }}', '{{ res.nombre_curso|escapejs }}', '{{ res.nombre_profesor }}', '{{ res.id_sala.nombre_sala }}', '{{ res.id_profesor_asignado_id }}', '{{ res.id_sala.tipo_sala }}', '{{ res.id_sala.capacidad }}')">
+                                        <strong>{{ res.nombre_curso|linebreaksbr }}</strong>
                                         <small>{{ res.nombre_profesor }}</small>
                                     </div>
                                 {% endif %}
@@ -91,8 +93,9 @@
                                         data-malla="{{ res.malla_id }}"
                                         data-sala="{{ res.id_sala.id_sala }}"
                                         data-asignacion-id="{{ res.id_asignacion }}"
-                                        onclick="verDetalleReserva('{{ res.id_asignacion }}', '{{ res.nombre_curso }}', '{{ res.nombre_profesor }}', '{{ res.id_sala.nombre_sala }}', '{{ res.id_profesor_asignado_id }}', '{{ res.id_sala.tipo_sala }}', '{{ res.id_sala.capacidad }}')">
-                                        <strong>{{ res.nombre_curso }}</strong>
+                                        data-grupo-asignacion="{{ res.grupo_asignacion|default:'' }}"
+                                        onclick="verDetalleReserva('{{ res.id_asignacion }}', '{{ res.nombre_curso|escapejs }}', '{{ res.nombre_profesor }}', '{{ res.id_sala.nombre_sala }}', '{{ res.id_profesor_asignado_id }}', '{{ res.id_sala.tipo_sala }}', '{{ res.id_sala.capacidad }}')">
+                                        <strong>{{ res.nombre_curso|linebreaksbr }}</strong>
                                         <small>{{ res.nombre_profesor }}</small>
                                     </div>
                                 {% endif %}
@@ -111,8 +114,9 @@
                                         data-malla="{{ res.malla_id }}"
                                         data-sala="{{ res.id_sala.id_sala }}"
                                         data-asignacion-id="{{ res.id_asignacion }}"
-                                        onclick="verDetalleReserva('{{ res.id_asignacion }}', '{{ res.nombre_curso }}', '{{ res.nombre_profesor }}', '{{ res.id_sala.nombre_sala }}', '{{ res.id_profesor_asignado_id }}', '{{ res.id_sala.tipo_sala }}', '{{ res.id_sala.capacidad }}')">
-                                        <strong>{{ res.nombre_curso }}</strong>
+                                        data-grupo-asignacion="{{ res.grupo_asignacion|default:'' }}"
+                                        onclick="verDetalleReserva('{{ res.id_asignacion }}', '{{ res.nombre_curso|escapejs }}', '{{ res.nombre_profesor }}', '{{ res.id_sala.nombre_sala }}', '{{ res.id_profesor_asignado_id }}', '{{ res.id_sala.tipo_sala }}', '{{ res.id_sala.capacidad }}')">
+                                        <strong>{{ res.nombre_curso|linebreaksbr }}</strong>
                                         <small>{{ res.nombre_profesor }}</small>
                                     </div>
                                 {% endif %}
@@ -131,8 +135,9 @@
                                         data-malla="{{ res.malla_id }}"
                                         data-sala="{{ res.id_sala.id_sala }}"
                                         data-asignacion-id="{{ res.id_asignacion }}"
-                                        onclick="verDetalleReserva('{{ res.id_asignacion }}', '{{ res.nombre_curso }}', '{{ res.nombre_profesor }}', '{{ res.id_sala.nombre_sala }}', '{{ res.id_profesor_asignado_id }}', '{{ res.id_sala.tipo_sala }}', '{{ res.id_sala.capacidad }}')">
-                                        <strong>{{ res.nombre_curso }}</strong>
+                                        data-grupo-asignacion="{{ res.grupo_asignacion|default:'' }}"
+                                        onclick="verDetalleReserva('{{ res.id_asignacion }}', '{{ res.nombre_curso|escapejs }}', '{{ res.nombre_profesor }}', '{{ res.id_sala.nombre_sala }}', '{{ res.id_profesor_asignado_id }}', '{{ res.id_sala.tipo_sala }}', '{{ res.id_sala.capacidad }}')">
+                                        <strong>{{ res.nombre_curso|linebreaksbr }}</strong>
                                         <small>{{ res.nombre_profesor }}</small>
                                     </div>
                                 {% endif %}

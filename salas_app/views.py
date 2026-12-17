@@ -124,6 +124,13 @@ def home(request):
     filtro_sala_url = request.GET.get("sala_id")
     es_vista_solo_sala = bool(filtro_sala_url)
 
+    # Filtro de malla (solo admin) - viene de GET tras eliminar/editar/mover
+    malla_id_url = request.GET.get("malla_id")
+    if malla_id_url and malla_id_url.isdigit():
+        malla_id_url = int(malla_id_url)
+    else:
+        malla_id_url = None
+
     if rol == 'administrador':
         # El admin puede navegar temporalmente con la URL ?anio_id=
         anio_id_url = request.GET.get("anio_id")
@@ -264,7 +271,7 @@ def home(request):
             res.color_border = res.color_hex
 
         # Extraer malla del nombre_curso: formato "MAT C1 (ICIV-2023) (Teoría)"
-        match = re.search(r'\(([A-Z0-9-]+)\)\s*\((?:Teor|Lab)', res.nombre_curso)
+        match = re.search(r'\(([A-Z0-9-]+)\)\s*(?:NRC\d+\s*)?\((?:Teor|Lab)', res.nombre_curso)
         if match:
             malla_codigo = match.group(1)
             # Cachear lookup de malla_id por código
@@ -327,6 +334,7 @@ def home(request):
         'profesor_nombre_filtro': profesor_nombre_filtro,
         'es_vista_solo_sala': es_vista_solo_sala,
         'sala_filtrada': sala_filtrada,
+        'malla_id_url': malla_id_url,
     })
 
 # --- CREAR RESERVA (MANUAL PROFESOR) ---
@@ -380,6 +388,13 @@ def eliminar_reserva(request, id_reserva):
     anio_id = reserva.hoja.anio_id if reserva.hoja else None
     grupo_uuid = reserva.grupo_asignacion
 
+    # Leer malla_id de GET (viene del JS confirmarEliminarDesdeModal)
+    malla_id = request.GET.get('malla_id')
+    if malla_id and malla_id.isdigit():
+        malla_id = int(malla_id)
+    else:
+        malla_id = None
+
     # Solo administrador puede borrar CUALQUIER cosa
     # Secretario y profesor solo pueden borrar sus propias reservas
     if rol == 'administrador' or reserva.nombre_profesor == nombre_actual:
@@ -395,7 +410,7 @@ def eliminar_reserva(request, id_reserva):
     else:
         messages.error(request, "No tienes permiso para borrar esta clase.")
 
-    # Redirigir manteniendo hoja y anio actuales
+    # Redirigir manteniendo hoja, anio y malla actuales
     from django.urls import reverse
     url = reverse('home')
     params = []
@@ -403,6 +418,8 @@ def eliminar_reserva(request, id_reserva):
         params.append(f"anio_id={anio_id}")
     if hoja_id:
         params.append(f"hoja_id={hoja_id}")
+    if malla_id:
+        params.append(f"malla_id={malla_id}")
     if params:
         url += "?" + "&".join(params)
     return redirect(url)
@@ -414,16 +431,28 @@ def mover_asignacion(request):
     """
     POST /horario/mover-asignacion/
     Body: {asignacion_id, nuevo_dia, nuevo_bloque_id}
-    Mueve una asignación de clase a otro día/bloque (solo admin).
+
+    Mueve la UNIDAD completa de la sección a la que pertenece el bloque arrastrado:
+    - Si arrastras un bloque de TEORÍA, se mueven los 2 bloques de teoría juntos.
+    - Si arrastras el LAB (o una reserva), se mueven el lab y sus reservas juntos.
+    Se conserva el desfase entre bloques y la sala. Todo o nada (transacción).
     """
     import json
+    from django.db import transaction
     from django.http import JsonResponse
-    from .models import AsignacionesClases, BloquesHorarios, HojaSemestre
+    from .models import AsignacionesClases, BloquesHorarios
 
-    # Verificar que es admin
     rol = str(request.session.get('usuario_rol', '')).lower()
     if rol != 'administrador':
         return JsonResponse({'status': 'error', 'message': 'Solo administradores pueden mover clases'}, status=403)
+
+    def _tipo(nombre):
+        n = (nombre or '').upper()
+        if '(TEOR' in n:
+            return 'T'
+        if '(LAB' in n:
+            return 'L'
+        return 'O'
 
     try:
         data = json.loads(request.body.decode('utf-8'))
@@ -434,41 +463,88 @@ def mover_asignacion(request):
         if not all([asignacion_id, nuevo_dia, nuevo_bloque_id]):
             return JsonResponse({'status': 'error', 'message': 'Faltan parámetros requeridos'}, status=400)
 
-        # Obtener la asignación
+        if nuevo_dia == 'Sabado':
+            nuevo_dia = 'Sábado'
+        dias_validos = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
+        if nuevo_dia not in dias_validos:
+            return JsonResponse({'status': 'error', 'message': 'Día no válido'}, status=400)
+
         try:
             asignacion = AsignacionesClases.objects.get(id_asignacion=asignacion_id)
         except AsignacionesClases.DoesNotExist:
             return JsonResponse({'status': 'error', 'message': 'Asignación no encontrada'}, status=404)
 
-        # Validar que el bloque existe
-        try:
-            nuevo_bloque = BloquesHorarios.objects.get(id_bloque=nuevo_bloque_id)
-        except BloquesHorarios.DoesNotExist:
+        bloques = list(BloquesHorarios.objects.all().order_by('hora_inicio'))
+        idx_por_id = {b.id_bloque: k for k, b in enumerate(bloques)}
+        if int(nuevo_bloque_id) not in idx_por_id:
             return JsonResponse({'status': 'error', 'message': 'Bloque horario no válido'}, status=400)
 
-        # Validar día
-        dias_validos = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
-        if nuevo_dia not in dias_validos:
-            return JsonResponse({'status': 'error', 'message': 'Día no válido'}, status=400)
+        # --- Unidad a mover: mismo grupo + mismo tipo + mismo día de origen ---
+        unidad = [asignacion]
+        tipo = _tipo(asignacion.nombre_curso)
+        if asignacion.grupo_asignacion and tipo in ('T', 'L'):
+            unidad = [
+                a for a in AsignacionesClases.objects.filter(
+                    grupo_asignacion=asignacion.grupo_asignacion,
+                    dia_semana=asignacion.dia_semana,
+                )
+                if _tipo(a.nombre_curso) == tipo
+            ]
+            if not any(a.id_asignacion == asignacion.id_asignacion for a in unidad):
+                unidad.append(asignacion)
 
-        # Verificar que la celda destino está libre (no hay otra clase en esa sala/día/bloque/hoja)
-        # Nota: En el tablero manual, cada celda es una sala+día+bloque, así que verificamos conflictos
-        conflicto = AsignacionesClases.objects.filter(
-            hoja=asignacion.hoja,
-            id_sala=asignacion.id_sala,
-            dia_semana=nuevo_dia,
-            id_bloque=nuevo_bloque
-        ).exclude(id_asignacion=asignacion_id).exists()
+        ids_unidad = [a.id_asignacion for a in unidad]
+        delta = idx_por_id[int(nuevo_bloque_id)] - idx_por_id[asignacion.id_bloque_id]
 
-        if conflicto:
-            return JsonResponse({'status': 'error', 'message': 'Ya hay una clase en esa celda (sala+día+bloque)'}, status=409)
+        # --- Calcular destinos y validar ---
+        destinos = []
+        for a in unidad:
+            k = idx_por_id[a.id_bloque_id] + delta
+            if k < 0 or k >= len(bloques):
+                return JsonResponse({
+                    'status': 'error',
+                    'message': 'La clase asociada quedaría fuera del horario en esa posición'
+                }, status=409)
+            destinos.append((a, bloques[k]))
 
-        # Actualizar la asignación
-        asignacion.dia_semana = nuevo_dia
-        asignacion.id_bloque = nuevo_bloque
-        asignacion.save()
+        for a, bloque_dest in destinos:
+            if AsignacionesClases.objects.filter(
+                hoja=a.hoja, id_sala=a.id_sala,
+                dia_semana=nuevo_dia, id_bloque=bloque_dest
+            ).exclude(id_asignacion__in=ids_unidad).exists():
+                return JsonResponse({
+                    'status': 'error',
+                    'message': f'Ya hay una clase en esa celda (sala {a.id_sala.nombre_sala}, {nuevo_dia}, {bloque_dest.hora_inicio:%H:%M})'
+                }, status=409)
+            if a.id_profesor_asignado_id and AsignacionesClases.objects.filter(
+                hoja=a.hoja, id_profesor_asignado_id=a.id_profesor_asignado_id,
+                dia_semana=nuevo_dia, id_bloque=bloque_dest
+            ).exclude(id_asignacion__in=ids_unidad).exists():
+                return JsonResponse({
+                    'status': 'error',
+                    'message': 'El profesor ya tiene otra clase en ese bloque'
+                }, status=409)
 
-        return JsonResponse({'status': 'ok', 'message': 'Clase movida correctamente'})
+        # --- Aplicar (orden seguro para no chocar con la restricción única) ---
+        destinos.sort(key=lambda x: idx_por_id[x[0].id_bloque_id], reverse=(delta > 0))
+        movidos = []
+        with transaction.atomic():
+            for a, bloque_dest in destinos:
+                a.dia_semana = nuevo_dia
+                a.id_bloque = bloque_dest
+                a.save()
+                movidos.append({
+                    'id': a.id_asignacion,
+                    'dia': nuevo_dia,
+                    'bloque_id': bloque_dest.id_bloque,
+                })
+
+        n = len(movidos)
+        return JsonResponse({
+            'status': 'ok',
+            'message': 'Clase movida correctamente' if n == 1 else f'Se movieron {n} bloques asociados',
+            'moved': movidos,
+        })
 
     except json.JSONDecodeError:
         return JsonResponse({'status': 'error', 'message': 'JSON inválido'}, status=400)
@@ -889,11 +965,14 @@ def generador_rapido(request):
 
     # 2. DATOS PARA SELECTS
     mallas = Malla.objects.filter(activo=True).order_by('codigo')
-    anios = AnioAcademico.objects.all().order_by('-anio')
+    anios = AnioAcademico.objects.all().order_by('-activo', '-anio')  # el activo primero
+
+    anio_activo = AnioAcademico.objects.filter(activo=True).first()  # el año fijado (pin)
 
     context = {
         'mallas': mallas,
         'anios': anios,
+        'anio_activo': anio_activo,
         'nombre': request.session.get('usuario_nombre'),
         'rol': rol,
     }

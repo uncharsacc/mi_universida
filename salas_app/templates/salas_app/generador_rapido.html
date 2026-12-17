@@ -40,7 +40,10 @@
             init({
                 urls: {
                     generadorRapido: "{% url 'generador_rapido' %}"
-                }
+                },
+                // Año fijado (pin) en la base de datos; el selector queda bloqueado
+                anioActivoId: {{ anio_activo.id|default:"null" }},
+                anioActivoNombre: "{{ anio_activo.anio|default:'' }}"
             });
         });
     </script>
