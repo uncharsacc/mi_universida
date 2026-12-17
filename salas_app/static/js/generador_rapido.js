@@ -1,6 +1,10 @@
 /**
  * Generador Rápido - JavaScript Module
  * Lógica completa para el generador masivo de horarios
+ *
+ * REGLA MATCH: lo que no se reparte a otras mallas queda en la malla principal,
+ * y la malla principal debe conservar AL MENOS 1 sección
+ * (repartido a otras mallas < total).
  */
 
 // ============================================
@@ -410,11 +414,14 @@ function actualizarMatchSummary(idx) {
 
     if (sumMatch > 0) {
         summary.classList.remove('d-none');
-        let txt = `<strong>Repartidos:</strong> ${sumMatch} / ${total} `;
+        const resto = total - sumMatch;
+        let txt = `<strong>Repartidos:</strong> ${sumMatch} en otras mallas `;
         if (detalles.length) txt += `(${detalles.join(', ')})`;
-        if (sumMatch > total) txt += ' <span class="text-danger fw-bold">⚠️ EXCEDE</span>';
-        else if (sumMatch < total) txt += ` <span class="text-warning">⚠️ FALTAN ${total - sumMatch}</span>`;
-        else txt += ' <span class="text-success">✓ OK</span>';
+        if (sumMatch >= total) {
+            txt += ' <span class="text-danger fw-bold">⚠️ EXCEDE: la malla principal debe quedar con al menos 1 sección</span>';
+        } else {
+            txt += ` · <span class="text-success">${resto} quedan en la malla principal ✓</span>`;
+        }
         summary.innerHTML = txt;
     } else {
         summary.classList.add('d-none');
@@ -468,10 +475,10 @@ function actualizarPreview(idx) {
                 sumMatch += num;
             });
             if (sumMatch > 0) {
-                texto += `<br><span class="text-info">Match: ${sumMatch}/${total} repartidos`;
-                if (sumMatch > total) texto += ' ⚠️ EXCEDE';
-                else if (sumMatch < total) texto += ` ⚠️ FALTAN ${total - sumMatch}`;
-                else texto += ' ✓';
+                const resto = total - sumMatch;
+                texto += `<br><span class="text-info">Match: ${sumMatch} en otras mallas`;
+                if (sumMatch >= total) texto += ' ⚠️ EXCEDE (la malla principal debe quedar con al menos 1)';
+                else texto += ` · ${resto} en la malla principal ✓`;
                 texto += '</span>';
             } else {
                 texto += '<br><span class="text-muted">Match: sin repartir</span>';
@@ -509,7 +516,8 @@ function actualizarBotonGenerar() {
                 const num = parseInt(panel.querySelector(`.match-malla-num[data-malla="${chk.value}"]`)?.value) || 0;
                 sumMatch += num;
             });
-            if (sumMatch > total) valido = false;
+            // La malla principal debe conservar al menos 1 sección
+            if (sumMatch > 0 && sumMatch >= total) valido = false;
         }
     });
 
@@ -517,7 +525,7 @@ function actualizarBotonGenerar() {
     if (!estado.anioId) {
         btn.title = 'Seleccione un Año Académico';
     } else if (!valido) {
-        btn.title = 'Match excede total en alguna asignatura';
+        btn.title = 'Match: la malla principal debe quedar con al menos 1 sección';
     } else if (!hayCursos) {
         btn.title = 'Configure al menos 1 curso en alguna asignatura';
     } else {

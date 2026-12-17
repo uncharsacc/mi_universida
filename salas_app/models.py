@@ -158,6 +158,7 @@ class Asignatura(models.Model):
         null=True,
         blank=True
     )
+    codigo_canonico = models.CharField(max_length=50, null=True, blank=True, db_index=True)
 
     class Meta:
         managed = False

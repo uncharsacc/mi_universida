@@ -6,6 +6,16 @@ Generador Rápido de Horarios - Algoritmo masivo para Administrador
 - Rollback total si algún curso no cabe
 - Profesor = "SIN ASIGNAR" (null)
 - Reserva: si curso normal requiere lab, auto-agregar su reserva (máx 2 cátedras total: 1 normal + 1 reserva)
+
+CAMBIOS:
+- obtener_mallas_con_asignatura: ahora busca primero por codigo_canonico y
+  usa el nombre normalizado como respaldo.
+- generar_horarios_masivo: el chequeo "if not exito" ahora está DENTRO del bucle
+  (antes solo se revisaba la última demanda y el rollback no se activaba).
+- _asignar_demanda: dia_lab se inicializa en cada intento (antes podía quedar
+  con un valor de un intento anterior).
+- _construir_demandas (Match): lo no repartido a otras mallas queda en la malla
+  principal, que debe conservar al menos 1 sección.
 """
 import random
 import unicodedata
@@ -255,12 +265,14 @@ def generar_horarios_masivo(malla_id, semestre_id, items_config, nivel=None, hoj
                         ocupacion=ocupacion,
                         salida=asignaciones_creadas,
                     )
-                if not exito:
-                    raise GenerationError(
-                        f"No se pudo ubicar: {demanda['asignatura'].codigo} "
-                        f"Curso {demanda['curso_num']} (Malla: {demanda['malla'].codigo}) "
-                        f"{'con Lab' if demanda['requiere_lab'] else 'solo Teoría'}"
-                    )
+                    # CORREGIDO: el chequeo va DENTRO del bucle, para que el
+                    # rollback se active si CUALQUIER curso no cabe.
+                    if not exito:
+                        raise GenerationError(
+                            f"No se pudo ubicar: {demanda['asignatura'].codigo} "
+                            f"Curso {demanda['curso_num']} (Malla: {demanda['malla'].codigo}) "
+                            f"{'con Lab' if demanda['requiere_lab'] else 'solo Teoría'}"
+                        )
 
             # Si todo OK, commit automático
             return asignaciones_creadas
@@ -293,20 +305,36 @@ def _construir_demandas(items_config, malla_principal_id):
         match = item.get('match', False)
         distribucion = item.get('distribucion', {})
 
-        if match and distribucion:
-            # Repartir según lo que el admin escribió
-            cursos_por_malla = distribucion
-        else:
-            # Solo malla principal
-            cursos_por_malla = {malla_principal_id: total}
+        malla_principal_int = int(malla_principal_id)
 
-        # Validar que la suma no exceda total
+        if match and distribucion:
+            # Normalizar claves a int (el JSON las manda como texto)
+            cursos_por_malla = {}
+            for k, v in distribucion.items():
+                cursos_por_malla[int(k)] = cursos_por_malla.get(int(k), 0) + int(v)
+        else:
+            cursos_por_malla = {malla_principal_int: total}
+
+        # Validar que lo repartido no exceda el total
         suma = sum(cursos_por_malla.values())
         if suma > total:
             raise GenerationError(
                 f"Distribución inválida para {asignatura.codigo}: "
                 f"suma ({suma}) > total ({total})"
             )
+
+        # La malla principal debe conservar al menos 1 sección
+        otras = sum(v for k, v in cursos_por_malla.items() if k != malla_principal_int)
+        if match and otras > 0 and otras >= total:
+            raise GenerationError(
+                f"Distribución inválida para {asignatura.codigo}: "
+                f"la malla principal debe quedar con al menos 1 sección"
+            )
+
+        # Lo que no se repartió a otras mallas queda en la malla principal
+        resto = total - suma
+        if resto > 0:
+            cursos_por_malla[malla_principal_int] = cursos_por_malla.get(malla_principal_int, 0) + resto
 
         # --- LOGICA RESERVA: Detectar si esta asignatura tiene par reserva ---
         # Solo aplica al curso normal (no a la reserva misma)
@@ -429,6 +457,7 @@ def _asignar_demanda(demanda, hoja, dias, bloques_ordenados, salas_teoria, salas
                 bloques_teoria = [b1, b2]
                 bloque_lab = None
                 sala_lab = None
+                dia_lab = dia  # CORREGIDO: se reinicia en cada intento
 
                 if requiere_lab:
                     # Buscar 1 bloque lab en MISMO DÍA
@@ -449,6 +478,7 @@ def _asignar_demanda(demanda, hoja, dias, bloques_ordenados, salas_teoria, salas
                             # LAB ENCONTRADO en mismo día
                             bloque_lab = b_lab
                             sala_lab = sala_l
+                            dia_lab = dia
                             break
                         if bloque_lab:
                             break
@@ -501,7 +531,7 @@ def _asignar_demanda(demanda, hoja, dias, bloques_ordenados, salas_teoria, salas
                 if requiere_lab:
                     num_labs = demanda.get('bloques_lab', 1)
                     # Ya encontramos el primer lab arriba, usarlo y buscar los adicionales
-                    labs_asignados = [(bloque_lab, sala_lab, dia_lab if 'dia_lab' in locals() else dia)]
+                    labs_asignados = [(bloque_lab, sala_lab, dia_lab)]
 
                     # Buscar labs adicionales si num_labs > 1
                     for lab_idx in range(1, num_labs):
@@ -588,8 +618,9 @@ def _color_por_asignatura(asignatura_id):
 def obtener_mallas_con_asignatura(asignatura_id, nivel, excluir_malla_id=None, mismo_nivel=True):
     """
     Retorna mallas que tienen esta asignatura (para Match).
-    Busca por nombre normalizado de la asignatura, NO por ID,
-    ya que la misma asignatura puede tener IDs distintos en distintas mallas.
+    1) Primero por codigo_canonico (equivalencia entre mallas).
+    2) Además, por nombre normalizado (respaldo para filas sin canónico).
+    No usa el ID, porque la misma asignatura tiene IDs distintos en cada malla.
 
     Args:
         asignatura_id: ID de la asignatura de referencia
@@ -597,33 +628,39 @@ def obtener_mallas_con_asignatura(asignatura_id, nivel, excluir_malla_id=None, m
         excluir_malla_id: Malla a excluir de los resultados
         mismo_nivel: Si True, busca solo en el mismo nivel. Si False, busca en todos los niveles.
     """
-    # Obtener la asignatura de referencia para su nombre
     try:
         asig_ref = Asignatura.objects.get(pk=asignatura_id)
     except Asignatura.DoesNotExist:
         return []
 
-    nombre_ref = _normalize_nombre(asig_ref.nombre)
-
-    # Buscar TODAS las asignaturas (en todas las mallas) con ese nombre normalizado
-    qs = MallaAsignaturaSemestre.objects.filter(
+    base_qs = MallaAsignaturaSemestre.objects.filter(
         malla__activo=True
     ).select_related('malla', 'asignatura')
 
     if mismo_nivel:
-        qs = qs.filter(nivel=nivel)
-
+        base_qs = base_qs.filter(nivel=nivel)
     if excluir_malla_id:
-        qs = qs.exclude(malla_id=excluir_malla_id)
+        base_qs = base_qs.exclude(malla_id=excluir_malla_id)
 
-    # Filtrar en Python por nombre normalizado y deduplicar por malla_id
     mallas_match = []
     mallas_vistas = set()
-    for rel in qs:
+
+    def _agregar(malla):
+        if malla.id_malla not in mallas_vistas:
+            mallas_match.append(malla)
+            mallas_vistas.add(malla.id_malla)
+
+    # 1) Por código canónico (consulta directa en BD)
+    canon = (getattr(asig_ref, 'codigo_canonico', None) or '').strip()
+    if canon:
+        for rel in base_qs.filter(asignatura__codigo_canonico=canon).order_by('malla__id_malla'):
+            _agregar(rel.malla)
+
+    # 2) Respaldo: por nombre normalizado
+    nombre_ref = _normalize_nombre(asig_ref.nombre)
+    for rel in base_qs:
         if _normalize_nombre(rel.asignatura.nombre) == nombre_ref:
-            if rel.malla.id_malla not in mallas_vistas:
-                mallas_match.append(rel.malla)
-                mallas_vistas.add(rel.malla.id_malla)
+            _agregar(rel.malla)
 
     return mallas_match
 
