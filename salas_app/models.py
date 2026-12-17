@@ -110,6 +110,9 @@ class AsignacionesClases(models.Model):
     # 4. Grupo de asignación (vincula 2 teoría + 1 lab del mismo curso)
     grupo_asignacion = models.UUIDField(null=True, blank=True, db_column='grupo_asignacion')
 
+    # 5. Número de sección / NRC
+    nrc = models.PositiveIntegerField(null=True, blank=True, db_index=True)
+
     class Meta:
             db_table = 'asignaciones_clases'
             # Esto prohíbe que exista más de una fila con el mismo Profe + Día + Bloque + Hoja

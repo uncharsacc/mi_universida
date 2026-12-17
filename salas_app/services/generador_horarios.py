@@ -27,6 +27,7 @@ import unicodedata
 from collections import defaultdict
 from django.db import transaction
 from django.db.models import Q
+from django.db.models import Max
 
 from salas_app.models import (
     AsignacionesClases, Salas, BloquesHorarios, HojaSemestre,
@@ -440,7 +441,14 @@ def _asignar_demanda(demanda, hoja, dias, bloques_ordenados, salas_teoria, salas
     num_reservas = demanda.get('num_reservas', 0) if requiere_lab else 0
     total_labs = (1 + num_reservas) if requiere_lab else 0
 
-    nombre_base = f"{asignatura.nombre} ({malla.codigo})\nNRC{curso_malla}"
+    prefijo = f"{asignatura.nombre} ({malla.codigo})"
+    ultimo_nrc = AsignacionesClases.objects.filter(
+        hoja=hoja,
+        nombre_curso__startswith=prefijo
+    ).aggregate(Max('nrc'))['nrc__max'] or 0
+    nrc_real = ultimo_nrc + 1
+
+    nombre_base = f"{asignatura.nombre} ({malla.codigo})\nNRC{nrc_real}"
 
     teoria_key = (asignatura.id_asignatura, malla.id_malla)
     indices_usados = teoria_bloques_usados[teoria_key]
@@ -489,6 +497,7 @@ def _asignar_demanda(demanda, hoja, dias, bloques_ordenados, salas_teoria, salas
                             nombre_curso=f"{nombre_base.replace(chr(10), ' (Teoría)' + chr(10), 1)}" if '\n' in nombre_base else f"{nombre_base} (Teoría)",
                             nombre_profesor="SIN ASIGNAR", id_profesor_asignado=None,
                             hoja=hoja, color_hex=color, grupo_asignacion=grupo_uuid,
+                            nrc=nrc_real,
                         ))
                         ocupacion.add((dia, b.id_bloque, sala_t.id_sala))
                     indices_usados.add(i)
@@ -508,6 +517,7 @@ def _asignar_demanda(demanda, hoja, dias, bloques_ordenados, salas_teoria, salas
                                 nombre_curso=f"{nombre_base.replace(chr(10), f' {sufijo}' + chr(10), 1)}" if '\n' in nombre_base else f"{nombre_base} {sufijo}",
                                 nombre_profesor="SIN ASIGNAR", id_profesor_asignado=None,
                                 hoja=hoja, color_hex=color, grupo_asignacion=grupo_uuid,
+                                nrc=nrc_real,
                             ))
                             ocupacion.add((dia_lab, b_lab.id_bloque, sala_lab.id_sala))
 

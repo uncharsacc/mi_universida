@@ -1099,6 +1099,11 @@ def crear_asignacion_inteligente(request):
     profesor_id = request.POST.get('profesor_id')  # puede ser "sin_asignar" o ID
     sala_id = request.POST.get('sala_id')
     requiere_lab = request.POST.get('requiere_lab') in ('true', 'on', '1', True)
+    try:
+        num_reservas = int(request.POST.get('num_reservas', 0)) if requiere_lab else 0
+    except (ValueError, TypeError):
+        num_reservas = 0
+    num_reservas = max(0, min(3, num_reservas))
     bloque_inicio_id = request.POST.get('bloque_inicio_id')
     dia = request.POST.get('dia')
 
@@ -1179,7 +1184,16 @@ def crear_asignacion_inteligente(request):
             color = _color_por_asignatura(asignatura.id_asignatura)
             creadas = []
             # Generar UUID único para este grupo (2 teoría + 1 lab)
+            # Generar UUID único para este grupo (2 teoría + 1 lab)
             grupo_uuid = uuid.uuid4()
+
+            # Calcular NRC secuencial real desde la BD para esta asignatura y malla en la hoja
+            prefijo = f"{asignatura.nombre} ({rel.malla.codigo})"
+            ultimo_nrc = AsignacionesClases.objects.filter(
+                hoja=hoja,
+                nombre_curso__startswith=prefijo
+            ).aggregate(Max('nrc'))['nrc__max'] or 0
+            nrc_real = ultimo_nrc + 1
 
             # Teoría: 2 bloques consecutivos
             for b in bloques_necesarios:
@@ -1187,12 +1201,13 @@ def crear_asignacion_inteligente(request):
                     id_sala=sala_teoria,
                     id_bloque=b,
                     dia_semana=dia,
-                    nombre_curso=f"{asignatura.nombre} C1 ({rel.malla.codigo}) (Teoría)",
+                    nombre_curso=f"{asignatura.nombre} ({rel.malla.codigo}) (Teoría)\nNRC{nrc_real}",
                     nombre_profesor=nombre_profesor,
                     id_profesor_asignado=id_profesor_asignado,
                     hoja=hoja,
                     color_hex=color,
                     grupo_asignacion=grupo_uuid,
+                    nrc=nrc_real,
                 )
                 creadas.append(a.id_asignacion)
 
@@ -1219,14 +1234,183 @@ def crear_asignacion_inteligente(request):
                     id_sala=sala_lab,
                     id_bloque=b_lab,
                     dia_semana=dia_lab,
-                    nombre_curso=f"{asignatura.nombre} C1 ({rel.malla.codigo}) (Lab)",
+                    nombre_curso=f"{asignatura.nombre} ({rel.malla.codigo}) (Lab)\nNRC{nrc_real}",
                     nombre_profesor=nombre_profesor,
                     id_profesor_asignado=id_profesor_asignado,
                     hoja=hoja,
                     color_hex=color,
                     grupo_asignacion=grupo_uuid,
+                    nrc=nrc_real,
                 )
                 creadas.append(a_lab.id_asignacion)
+
+                # Bloques extra de reserva de laboratorio (consecutivos, misma sala y mismo día)
+                if num_reservas > 0:
+                    bloques_ordenados = list(BloquesHorarios.objects.all().order_by('hora_inicio'))
+                    idx_lab = next((i for i, b in enumerate(bloques_ordenados) if b.id_bloque == b_lab.id_bloque), None)
+                    if idx_lab is not None:
+                        for k in range(1, num_reservas + 1):
+                            if idx_lab + k >= len(bloques_ordenados):
+                                break
+                            b_res = bloques_ordenados[idx_lab + k]
+                            sufijo_res = "(Lab Reserva)" if num_reservas == 1 else f"(Lab Reserva {k})"
+                            a_res = AsignacionesClases.objects.create(
+                                id_sala=sala_lab,
+                                id_bloque=b_res,
+                                dia_semana=dia_lab,
+                                nombre_curso=f"{asignatura.nombre} ({rel.malla.codigo}) {sufijo_res}\nNRC{nrc_real}",
+                                nombre_profesor=nombre_profesor,
+                                id_profesor_asignado=id_profesor_asignado,
+                                hoja=hoja,
+                                color_hex=color,
+                                grupo_asignacion=grupo_uuid,
+                                nrc=nrc_real,
+                            )
+                            creadas.append(a_res.id_asignacion)
+
+                # Bloques extra de reserva de laboratorio (consecutivos, misma sala y mismo día)
+                if num_reservas > 0:
+                    bloques_ordenados = list(BloquesHorarios.objects.all().order_by('hora_inicio'))
+                    idx_lab = next((i for i, b in enumerate(bloques_ordenados) if b.id_bloque == b_lab.id_bloque), None)
+                    if idx_lab is not None:
+                        for k in range(1, num_reservas + 1):
+                            if idx_lab + k >= len(bloques_ordenados):
+                                break
+                            b_res = bloques_ordenados[idx_lab + k]
+                            sufijo_res = "(Lab Reserva)" if num_reservas == 1 else f"(Lab Reserva {k})"
+                            a_res = AsignacionesClases.objects.create(
+                                id_sala=sala_lab,
+                                id_bloque=b_res,
+                                dia_semana=dia_lab,
+                                nombre_curso=f"{asignatura.nombre} ({rel.malla.codigo}) {sufijo_res}\nNRC{nrc_real}",
+                                nombre_profesor=nombre_profesor,
+                                id_profesor_asignado=id_profesor_asignado,
+                                hoja=hoja,
+                                color_hex=color,
+                                grupo_asignacion=grupo_uuid,
+                                nrc=nrc_real,
+                            )
+                            creadas.append(a_res.id_asignacion)
+
+                # Bloques extra de reserva de laboratorio (consecutivos, misma sala y mismo día)
+                if num_reservas > 0:
+                    bloques_ordenados = list(BloquesHorarios.objects.all().order_by('hora_inicio'))
+                    idx_lab = next((i for i, b in enumerate(bloques_ordenados) if b.id_bloque == b_lab.id_bloque), None)
+                    if idx_lab is not None:
+                        for k in range(1, num_reservas + 1):
+                            if idx_lab + k >= len(bloques_ordenados):
+                                break
+                            b_res = bloques_ordenados[idx_lab + k]
+                            sufijo_res = "(Lab Reserva)" if num_reservas == 1 else f"(Lab Reserva {k})"
+                            a_res = AsignacionesClases.objects.create(
+                                id_sala=sala_lab,
+                                id_bloque=b_res,
+                                dia_semana=dia_lab,
+                                nombre_curso=f"{asignatura.nombre} ({rel.malla.codigo}) {sufijo_res}\nNRC{nrc_real}",
+                                nombre_profesor=nombre_profesor,
+                                id_profesor_asignado=id_profesor_asignado,
+                                hoja=hoja,
+                                color_hex=color,
+                                grupo_asignacion=grupo_uuid,
+                                nrc=nrc_real,
+                            )
+                            creadas.append(a_res.id_asignacion)
+
+                # Bloques extra de reserva de laboratorio (consecutivos, misma sala y mismo día)
+                if num_reservas > 0:
+                    bloques_ordenados = list(BloquesHorarios.objects.all().order_by('hora_inicio'))
+                    idx_lab = next((i for i, b in enumerate(bloques_ordenados) if b.id_bloque == b_lab.id_bloque), None)
+                    if idx_lab is not None:
+                        for k in range(1, num_reservas + 1):
+                            if idx_lab + k >= len(bloques_ordenados):
+                                break
+                            b_res = bloques_ordenados[idx_lab + k]
+                            sufijo_res = "(Lab Reserva)" if num_reservas == 1 else f"(Lab Reserva {k})"
+                            a_res = AsignacionesClases.objects.create(
+                                id_sala=sala_lab,
+                                id_bloque=b_res,
+                                dia_semana=dia_lab,
+                                nombre_curso=f"{asignatura.nombre} ({rel.malla.codigo}) {sufijo_res}\nNRC{nrc_real}",
+                                nombre_profesor=nombre_profesor,
+                                id_profesor_asignado=id_profesor_asignado,
+                                hoja=hoja,
+                                color_hex=color,
+                                grupo_asignacion=grupo_uuid,
+                                nrc=nrc_real,
+                            )
+                            creadas.append(a_res.id_asignacion)
+
+                # Bloques extra de reserva de laboratorio (consecutivos, misma sala y mismo día)
+                if num_reservas > 0:
+                    bloques_ordenados = list(BloquesHorarios.objects.all().order_by('hora_inicio'))
+                    idx_lab = next((i for i, b in enumerate(bloques_ordenados) if b.id_bloque == b_lab.id_bloque), None)
+                    if idx_lab is not None:
+                        for k in range(1, num_reservas + 1):
+                            if idx_lab + k >= len(bloques_ordenados):
+                                break
+                            b_res = bloques_ordenados[idx_lab + k]
+                            sufijo_res = "(Lab Reserva)" if num_reservas == 1 else f"(Lab Reserva {k})"
+                            a_res = AsignacionesClases.objects.create(
+                                id_sala=sala_lab,
+                                id_bloque=b_res,
+                                dia_semana=dia_lab,
+                                nombre_curso=f"{asignatura.nombre} ({rel.malla.codigo}) {sufijo_res}\nNRC{nrc_real}",
+                                nombre_profesor=nombre_profesor,
+                                id_profesor_asignado=id_profesor_asignado,
+                                hoja=hoja,
+                                color_hex=color,
+                                grupo_asignacion=grupo_uuid,
+                                nrc=nrc_real,
+                            )
+                            creadas.append(a_res.id_asignacion)
+
+                # Bloques extra de reserva de laboratorio (consecutivos, misma sala y mismo día)
+                if num_reservas > 0:
+                    bloques_ordenados = list(BloquesHorarios.objects.all().order_by('hora_inicio'))
+                    idx_lab = next((i for i, b in enumerate(bloques_ordenados) if b.id_bloque == b_lab.id_bloque), None)
+                    if idx_lab is not None:
+                        for k in range(1, num_reservas + 1):
+                            if idx_lab + k >= len(bloques_ordenados):
+                                break
+                            b_res = bloques_ordenados[idx_lab + k]
+                            sufijo_res = "(Lab Reserva)" if num_reservas == 1 else f"(Lab Reserva {k})"
+                            a_res = AsignacionesClases.objects.create(
+                                id_sala=sala_lab,
+                                id_bloque=b_res,
+                                dia_semana=dia_lab,
+                                nombre_curso=f"{asignatura.nombre} ({rel.malla.codigo}) {sufijo_res}\nNRC{nrc_real}",
+                                nombre_profesor=nombre_profesor,
+                                id_profesor_asignado=id_profesor_asignado,
+                                hoja=hoja,
+                                color_hex=color,
+                                grupo_asignacion=grupo_uuid,
+                                nrc=nrc_real,
+                            )
+                            creadas.append(a_res.id_asignacion)
+
+                # Bloques extra de reserva de laboratorio (consecutivos, misma sala y mismo día)
+                if num_reservas > 0:
+                    bloques_ordenados = list(BloquesHorarios.objects.all().order_by('hora_inicio'))
+                    idx_lab = next((i for i, b in enumerate(bloques_ordenados) if b.id_bloque == b_lab.id_bloque), None)
+                    if idx_lab is not None:
+                        for k in range(1, num_reservas + 1):
+                            if idx_lab + k >= len(bloques_ordenados):
+                                break
+                            b_res = bloques_ordenados[idx_lab + k]
+                            sufijo_res = "(Lab Reserva)" if num_reservas == 1 else f"(Lab Reserva {k})"
+                            a_res = AsignacionesClases.objects.create(
+                                id_sala=sala_lab,
+                                id_bloque=b_res,
+                                dia_semana=dia_lab,
+                                nombre_curso=f"{asignatura.nombre} ({rel.malla.codigo}) {sufijo_res}\nNRC{nrc_real}",
+                                nombre_profesor=nombre_profesor,
+                                id_profesor_asignado=id_profesor_asignado,
+                                hoja=hoja,
+                                color_hex=color,
+                                grupo_asignacion=grupo_uuid,
+                                nrc=nrc_real,
+                            )
+                            creadas.append(a_res.id_asignacion)
 
         return JsonResponse({
             'status': 'ok',

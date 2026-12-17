@@ -542,6 +542,21 @@ function init(config) {
     estado.requiereLab = els.requiereLabCheckbox?.checked ?? false;
     actualizarResumenBloques();
 
+    // Mostrar/ocultar input de bloques de reserva extra según el switch de laboratorio
+    const labSwitch = document.getElementById('ai_requiere_lab');
+    const reservasBox = document.getElementById('aiReservasContainer');
+    if (labSwitch && reservasBox) {
+        const syncReservas = () => {
+            reservasBox.classList.toggle('d-none', !labSwitch.checked);
+            if (!labSwitch.checked) {
+                const numRes = document.getElementById('ai_num_reservas');
+                if (numRes) numRes.value = 0;
+            }
+        };
+        labSwitch.addEventListener('change', syncReservas);
+        syncReservas();
+    }
+
     // Cargar profesores y salas al inicio
     cargarProfesores();
     cargarSalasTeoria();
@@ -695,6 +710,11 @@ function cargarAsignaturasMallaNivel(mallaId, nivel) {
 function renderAsignaturas(asignaturas) {
     els.asignaturaSelect.innerHTML = '<option value="">Seleccione asignatura...</option>';
     asignaturas.forEach(a => {
+        const nombreUpper = (a.nombre || '').toUpperCase();
+        // Ocultar asignaturas de reserva (Reserva) / (R) para que queden ligadas al curso principal
+        if (nombreUpper.includes('(RESERVA)') || nombreUpper.endsWith('(R)')) {
+            return;
+        }
         const opt = document.createElement('option');
         opt.value = a.id;
         opt.textContent = `${a.codigo} - ${a.nombre}`;
@@ -1058,6 +1078,7 @@ async function handleSubmit(e) {
     formData.set('profesor_id', estado.profesorId);
     formData.set('sala_id', estado.salaTeoriaId);
     formData.set('requiere_lab', estado.requiereLab);
+    formData.set('num_reservas', estado.requiereLab ? (document.getElementById('ai_num_reservas')?.value || '0') : '0');
     formData.set('malla_id', estado.mallaId);
 
     try {

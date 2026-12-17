@@ -158,6 +158,21 @@
                                 </div>
                             </div>
                         </div>
+                        {# Bloques de reserva de lab extra (0 a 3) #}
+                        <div class="col-12" id="aiReservasContainer">
+                            <div class="d-flex align-items-center gap-2 p-2 px-3 rounded border bg-light-subtle">
+                                <i class="bi bi-arrow-repeat text-info"></i>
+                                <label for="ai_num_reservas" class="form-label mb-0 fw-medium small">
+                                    Bloques de reserva de lab extra:
+                                </label>
+                                <input type="number" class="form-control form-control-sm ms-auto"
+                                       id="ai_num_reservas" name="num_reservas"
+                                       min="0" max="3" value="0" style="width: 75px;">
+                                <span class="text-muted small">(0 a 3)</span>
+                            </div>
+                        </div>
+
+
 
                         {# RESUMEN VISUAL DE BLOQUES — Panel Estructurado 2 Columnas #}
                         <div class="col-12">
