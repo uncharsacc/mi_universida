@@ -141,7 +141,7 @@
 
 {# 7. LABORATORIO OPCIONAL — Choice Card (shadcn/ui pattern) #}
                         <div class="col-12">
-                            <div class="choice-card" id="aiLabToggleCard" role="button" tabindex="0" data-state="on">
+                            <div class="choice-card" id="aiLabToggleCard" role="button" tabindex="0" data-state="off">
                                 <div class="choice-card-content">
                                     <div class="choice-card-icon" aria-hidden="true">
                                         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v7"/><path d="M5 10h14"/><path d="M8 14v7"/><path d="M16 14v7"/><path d="M6 21h12"/></svg>
@@ -153,22 +153,30 @@
                                 </div>
                                 <div class="choice-card-switch-wrapper">
                                     <label class="form-check form-switch" for="ai_requiere_lab">
-                                        <input class="form-check-input" type="checkbox" role="switch" id="ai_requiere_lab" name="requiere_lab" checked>
+                                        <input class="form-check-input" type="checkbox" role="switch" id="ai_requiere_lab" name="requiere_lab">
                                     </label>
                                 </div>
                             </div>
                         </div>
-                        {# Bloques de reserva de lab extra (0 a 3) #}
-                        <div class="col-12" id="aiReservasContainer">
-                            <div class="d-flex align-items-center gap-2 p-2 px-3 rounded border bg-light-subtle">
-                                <i class="bi bi-arrow-repeat text-info"></i>
-                                <label for="ai_num_reservas" class="form-label mb-0 fw-medium small">
-                                    Bloques de reserva de lab extra:
-                                </label>
-                                <input type="number" class="form-control form-control-sm ms-auto"
+                        {# Bloques de reserva de lab extra (solo visible si el ramo tiene reserva y Lab está activo) #}
+                        <div class="col-12 d-none" id="aiReservasContainer">
+                            <div class="d-flex align-items-center justify-content-between gap-3 p-3 rounded border"
+                                 style="background: var(--color-surface); border-color: var(--color-border) !important;">
+                                <div class="d-flex align-items-center gap-2">
+                                    <i class="bi bi-arrow-repeat" style="color: var(--color-brand);"></i>
+                                    <div>
+                                        <div class="fw-medium small" style="color: var(--color-text);">
+                                            Bloques de reserva de lab extra
+                                        </div>
+                                        <div class="text-muted" style="font-size: 0.78rem;">
+                                            Se añadirán consecutivos al laboratorio principal (0 a 3)
+                                        </div>
+                                    </div>
+                                </div>
+                                <input type="number" class="form-control form-control-sm text-center"
                                        id="ai_num_reservas" name="num_reservas"
-                                       min="0" max="3" value="0" style="width: 75px;">
-                                <span class="text-muted small">(0 a 3)</span>
+                                       min="0" max="3" value="0"
+                                       style="width: 72px; background: transparent; color: var(--color-text); border-color: var(--color-border);">
                             </div>
                         </div>
 

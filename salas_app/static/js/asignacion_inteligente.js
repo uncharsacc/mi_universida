@@ -19,7 +19,7 @@ let estado = {
     salaTeoriaId: null,
     profesorId: null,
     asignaturaId: null,
-    requiereLab: true
+    requiereLab: false
 };
 
 // Cache de datos
@@ -542,20 +542,37 @@ function init(config) {
     estado.requiereLab = els.requiereLabCheckbox?.checked ?? false;
     actualizarResumenBloques();
 
-    // Mostrar/ocultar input de bloques de reserva extra según el switch de laboratorio
+    // Mostrar/ocultar bloques de reserva solo si: Lab ON + asignatura seleccionada + tiene_reserva
     const labSwitch = document.getElementById('ai_requiere_lab');
     const reservasBox = document.getElementById('aiReservasContainer');
-    if (labSwitch && reservasBox) {
-        const syncReservas = () => {
-            reservasBox.classList.toggle('d-none', !labSwitch.checked);
-            if (!labSwitch.checked) {
-                const numRes = document.getElementById('ai_num_reservas');
-                if (numRes) numRes.value = 0;
+    const asigSelect = document.getElementById('ai_asignatura_id');
+
+    const syncReservas = () => {
+        if (!reservasBox || !labSwitch || !asigSelect) {
+            return;
+        }
+        const selectedOpt = asigSelect.options[asigSelect.selectedIndex];
+        const tieneAsignatura = Boolean(asigSelect.value);
+        const tieneReserva = selectedOpt && selectedOpt.dataset && selectedOpt.dataset.tieneReserva === 'true';
+        const mostrar = labSwitch.checked && tieneAsignatura && tieneReserva;
+
+        reservasBox.classList.toggle('d-none', !mostrar);
+        if (!mostrar) {
+            const numRes = document.getElementById('ai_num_reservas');
+            if (numRes) {
+                numRes.value = 0;
             }
-        };
+        }
+    };
+
+    if (labSwitch) {
         labSwitch.addEventListener('change', syncReservas);
-        syncReservas();
     }
+    if (asigSelect) {
+        asigSelect.addEventListener('change', syncReservas);
+    }
+    window.aiSyncReservas = syncReservas;
+    syncReservas();
 
     // Cargar profesores y salas al inicio
     cargarProfesores();
@@ -696,7 +713,7 @@ function sincronizarMallaHeader(mallaId) {
 function cargarAsignaturasMallaNivel(mallaId, nivel) {
     if (!mallaId || !nivel) return;
 
-    fetch(`/api/asignaturas-malla-nivel/?malla_id=${mallaId}&nivel=${nivel}`)
+    fetch(`/api/asignaturas-malla/?malla_id=${mallaId}&nivel=${nivel}`)
         .then(r => r.json())
         .then(data => {
             if (data.status === 'ok') {
@@ -718,6 +735,7 @@ function renderAsignaturas(asignaturas) {
         const opt = document.createElement('option');
         opt.value = a.id;
         opt.textContent = `${a.codigo} - ${a.nombre}`;
+        opt.dataset.tieneReserva = a.tiene_reserva ? 'true' : 'false';
         els.asignaturaSelect.appendChild(opt);
     });
     els.asignaturaSelect.disabled = false;
