@@ -10,7 +10,7 @@ from django.db.models import Q
 import random
 from datetime import datetime
 from .forms import ReservaForm, ReservaAdminForm, EditarReservaForm, DisponibilidadForm, AsistenteForm, AnioSemestreForm
-
+from django.db.models import Max
 
 def cargador_malla(request):
     """Vista para el cargador de mallas (HTML servido desde Django = sin CORS)"""
